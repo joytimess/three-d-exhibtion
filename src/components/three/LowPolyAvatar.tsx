@@ -14,6 +14,7 @@ import {
 } from '@/lib/multiplayer/protocol';
 import { clampFrameDelta } from '@/lib/three/rpm';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
+import { ChatBubble3D } from './ChatBubble3D';
 
 export interface AvatarTransform {
   x: number;
@@ -186,6 +187,10 @@ function LowPolyAvatarItem({
   const avatarPreset = useMultiplayerStore(
     (s) => s.remotePlayers[playerId]?.pose.avatarPreset ?? 'cyan'
   );
+  const activeBubble = useMultiplayerStore(
+    (s) => s.remotePlayers[playerId]?.activeBubble ?? null
+  );
+  const clearExpiredBubble = useMultiplayerStore((s) => s.clearExpiredBubble);
 
   const initialPose = useMultiplayerStore.getState().remotePlayers[playerId]?.pose;
 
@@ -342,8 +347,14 @@ function LowPolyAvatarItem({
           </Suspense>
         </group>
 
-        {/* Slot for 3D Billboard ChatBubble3D (wired in Task 5) */}
-        <group name={`Avatar_Bubble_Slot_${playerId}`} position={[0, 2.25, 0]} />
+        {/* 3D Billboard Bubble Chat (CanvasTexture + auto-dispose) */}
+        <group name={`Avatar_Bubble_Slot_${playerId}`} position={[0, 2.25, 0]}>
+          <ChatBubble3D
+            senderName={nickname}
+            bubble={activeBubble}
+            onExpired={() => clearExpiredBubble(playerId, activeBubble?.id)}
+          />
+        </group>
       </group>
     </group>
   );

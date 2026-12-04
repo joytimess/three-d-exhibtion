@@ -402,13 +402,22 @@ export class ExhibitionRealtimeClient {
     pose: Omit<PlayerPosePayload, 'sentAt'> & { sentAt?: number }
   ): boolean {
     const timestamp = this.now();
-    const payload: PlayerPosePayload = {
-      ...pose,
-      nickname: sanitizeNickname(pose.nickname, 'Tamu'),
-      sentAt: pose.sentAt ?? timestamp,
-    };
 
-    this.latestLocalPose = payload;
+    if (this.latestLocalPose && this.latestLocalPose.id === pose.id) {
+      this.latestLocalPose.x = pose.x;
+      this.latestLocalPose.y = pose.y;
+      this.latestLocalPose.z = pose.z;
+      this.latestLocalPose.yaw = pose.yaw;
+      this.latestLocalPose.state = pose.state;
+      this.latestLocalPose.seatId = pose.seatId ?? null;
+      this.latestLocalPose.sentAt = pose.sentAt ?? timestamp;
+    } else {
+      this.latestLocalPose = {
+        ...pose,
+        nickname: sanitizeNickname(pose.nickname, 'Tamu'),
+        sentAt: pose.sentAt ?? timestamp,
+      };
+    }
 
     if (!this.channel || !this.isSubscribed) {
       return false;
@@ -416,6 +425,12 @@ export class ExhibitionRealtimeClient {
     if (!shouldBroadcastPose(this.lastPoseSentAt, timestamp)) {
       return false;
     }
+
+    const payload: PlayerPosePayload = {
+      ...this.latestLocalPose,
+      nickname: sanitizeNickname(pose.nickname, 'Tamu'),
+      sentAt: pose.sentAt ?? timestamp,
+    };
 
     this.lastPoseSentAt = timestamp;
     void Promise.resolve(

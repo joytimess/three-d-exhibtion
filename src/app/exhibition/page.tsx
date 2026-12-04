@@ -6,16 +6,44 @@ import type { Booth } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
-async function loadApprovedBooths(): Promise<Booth[]> {
+async function loadExhibitionData(): Promise<{
+  booths: Booth[];
+  initialNickname?: string;
+}> {
   try {
     const supabase = await createServerSupabaseClient();
-    return await fetchApprovedBooths(supabase);
+    const [booths, userResult] = await Promise.all([
+      fetchApprovedBooths(supabase),
+      supabase.auth.getUser(),
+    ]);
+
+    let initialNickname: string | undefined;
+    const user = userResult.data?.user;
+    if (user) {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('display_name')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      initialNickname =
+        profile?.display_name ??
+        user.email?.split('@')[0] ??
+        undefined;
+    }
+
+    return { booths, initialNickname };
   } catch {
-    return [];
+    return { booths: [] };
   }
 }
 
 export default async function ExhibitionPage() {
-  const approvedBooths = await loadApprovedBooths();
-  return <ExhibitionExperience initialBooths={approvedBooths} />;
+  const { booths, initialNickname } = await loadExhibitionData();
+  return (
+    <ExhibitionExperience
+      initialBooths={booths}
+      initialNickname={initialNickname}
+    />
+  );
 }
