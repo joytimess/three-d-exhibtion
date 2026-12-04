@@ -1,5 +1,6 @@
 import React from 'react';
 import { ExhibitionExperience } from '@/components/exhibition/ExhibitionExperience';
+import { fetchApprovedBooths } from '@/lib/supabase/booths';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import type { Booth } from '@/types/database';
 
@@ -8,16 +9,7 @@ export const dynamic = 'force-dynamic';
 async function loadApprovedBooths(): Promise<Booth[]> {
   try {
     const supabase = await createServerSupabaseClient();
-    const { data, error } = await supabase
-      .from('booths')
-      .select('*')
-      .eq('status', 'approved')
-      .order('slot_index', { ascending: true });
-
-    if (error || !data) {
-      return [];
-    }
-    return data;
+    return await fetchApprovedBooths(supabase);
   } catch {
     return [];
   }
