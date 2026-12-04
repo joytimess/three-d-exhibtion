@@ -73,8 +73,68 @@ export interface MultiplayerStoreState {
 }
 
 export const CHAT_LOG_MAX_ITEMS = 50 as const;
+export const CHAT_ID_MAX_LENGTH = 64 as const;
 
 const DEFAULT_ROOM_ID = `${ROOM_PREFIX}1`;
+
+const RESERVED_OBJECT_KEYS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'toString',
+  'valueOf',
+  'hasOwnProperty',
+  'isPrototypeOf',
+  'propertyIsEnumerable',
+  'toLocaleString',
+]);
+
+const VALID_AVATAR_PRESETS = new Set(['cyan', 'amber', 'emerald']);
+
+let chatSequenceCounter = 0;
+
+export function isSafePlayerId(id: unknown): id is string {
+  if (typeof id !== 'string') {
+    return false;
+  }
+  const trimmed = id.trim();
+  if (trimmed.length === 0 || trimmed.length > 128) {
+    return false;
+  }
+  return !RESERVED_OBJECT_KEYS.has(trimmed);
+}
+
+function normalizeAvatarPreset(raw: unknown, fallback: string = 'cyan'): string {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (VALID_AVATAR_PRESETS.has(trimmed)) {
+      return trimmed;
+    }
+  }
+  return VALID_AVATAR_PRESETS.has(fallback) ? fallback : 'cyan';
+}
+
+function buildUniqueChatId(
+  rawId: unknown,
+  senderId: string,
+  now: number,
+  existingLog: ChatMessagePayload[]
+): string {
+  const baseRaw =
+    typeof rawId === 'string' && rawId.trim().length > 0
+      ? rawId.trim()
+      : `${senderId}-${now}`;
+  const base = baseRaw.slice(0, CHAT_ID_MAX_LENGTH);
+
+  const hasCollision = existingLog.some((item) => item.id === base);
+  if (!hasCollision) {
+    return base;
+  }
+
+  chatSequenceCounter += 1;
+  const suffix = `-${chatSequenceCounter}`;
+  return `${base.slice(0, CHAT_ID_MAX_LENGTH - suffix.length)}${suffix}`;
+}
 
 function toRawSegmentBucket(z: number): number {
   if (!Number.isFinite(z)) {
@@ -92,6 +152,10 @@ function normalizePose(
   raw: Partial<PlayerPosePayload>,
   fallback?: PlayerPosePayload
 ): PlayerPosePayload | null {
+  if (!isSafePlayerId(id)) {
+    return null;
+  }
+
   const x =
     typeof raw.x === 'number' && Number.isFinite(raw.x)
       ? raw.x
@@ -109,20 +173,16 @@ function normalizePose(
       ? raw.yaw
       : fallback?.yaw ?? 0;
 
-  if (!id.trim()) {
-    return null;
-  }
-
   return {
     id,
     nickname: sanitizeNickname(
       typeof raw.nickname === 'string' ? raw.nickname : fallback?.nickname ?? '',
       'Tamu'
     ),
-    avatarPreset:
-      typeof raw.avatarPreset === 'string' && raw.avatarPreset.trim().length > 0
-        ? raw.avatarPreset.trim().slice(0, 32)
-        : fallback?.avatarPreset ?? 'cyan',
+    avatarPreset: normalizeAvatarPreset(
+      raw.avatarPreset,
+      fallback?.avatarPreset ?? 'cyan'
+    ),
     x,
     y,
     z,
@@ -136,6 +196,46 @@ function normalizePose(
       typeof raw.sentAt === 'number' && Number.isFinite(raw.sentAt)
         ? raw.sentAt
         : fallback?.sentAt ?? Date.now(),
+  };
+}
+
+function mergePresenceMetadataIntoPose(
+  existing: PlayerPosePayload,
+  presencePatch: Partial<PlayerPosePayload>
+): PlayerPosePayload {
+  const nextNickname =
+    typeof presencePatch.nickname === 'string'
+      ? sanitizeNickname(presencePatch.nickname, existing.nickname)
+      : existing.nickname;
+  const nextPreset =
+    typeof presencePatch.avatarPreset === 'string'
+      ? normalizeAvatarPreset(presencePatch.avatarPreset, existing.avatarPreset)
+      : existing.avatarPreset;
+  const nextState = isValidAvatarState(presencePatch.state)
+    ? presencePatch.state
+    : existing.state;
+  const nextSeatId =
+    presencePatch.seatId !== undefined
+      ? presencePatch.seatId ?? null
+      : nextState === 'sitting'
+        ? existing.seatId ?? null
+        : null;
+
+  if (
+    nextNickname === existing.nickname &&
+    nextPreset === existing.avatarPreset &&
+    nextState === existing.state &&
+    nextSeatId === (existing.seatId ?? null)
+  ) {
+    return existing;
+  }
+
+  return {
+    ...existing,
+    nickname: nextNickname,
+    avatarPreset: nextPreset,
+    state: nextState,
+    seatId: nextSeatId,
   };
 }
 
@@ -209,7 +309,7 @@ export const useMultiplayerStore = create<MultiplayerStoreState>((set, get) => (
 
   upsertRemotePose: (pose) => {
     const state = get();
-    if (!pose || typeof pose.id !== 'string' || !pose.id.trim()) {
+    if (!pose || !isSafePlayerId(pose.id)) {
       return;
     }
     if (state.localPlayer && pose.id === state.localPlayer.id) {
@@ -224,14 +324,22 @@ export const useMultiplayerStore = create<MultiplayerStoreState>((set, get) => (
       return;
     }
 
-    const existing = state.remotePlayers[pose.id];
+    const existing = Object.hasOwn(state.remotePlayers, pose.id)
+      ? state.remotePlayers[pose.id]
+      : undefined;
     const normalized = normalizePose(pose.id, pose, existing?.pose);
     if (!normalized) {
       return;
     }
 
     const nextBucket = toRawSegmentBucket(normalized.z);
-    const prevBucket = state.remoteSegmentBuckets[pose.id];
+    const prevBucket = Object.hasOwn(state.remoteSegmentBuckets, pose.id)
+      ? state.remoteSegmentBuckets[pose.id]
+      : undefined;
+
+    const existingLastChat = Object.hasOwn(state.senderLastChatAt, pose.id)
+      ? state.senderLastChatAt[pose.id]
+      : null;
 
     const nextRecord: RemotePlayerRecord = existing
       ? {
@@ -241,7 +349,7 @@ export const useMultiplayerStore = create<MultiplayerStoreState>((set, get) => (
       : {
           pose: normalized,
           activeBubble: null,
-          lastChatAt: state.senderLastChatAt[pose.id] ?? null,
+          lastChatAt: existingLastChat,
         };
 
     const nextIds = existing
@@ -266,7 +374,7 @@ export const useMultiplayerStore = create<MultiplayerStoreState>((set, get) => (
     const state = get();
     const localId = state.localPlayer?.id ?? null;
     const activeSet = new Set(
-      activeIds.filter((id) => typeof id === 'string' && id.trim().length > 0 && id !== localId)
+      activeIds.filter((id) => isSafePlayerId(id) && id !== localId)
     );
 
     const nextRemote: Record<string, RemotePlayerRecord> = {};
@@ -277,21 +385,29 @@ export const useMultiplayerStore = create<MultiplayerStoreState>((set, get) => (
       if (!activeSet.has(id)) {
         continue;
       }
-      const presencePatch = presencePayloads?.[id];
+      // Preserve live Broadcast spatial coordinates (x, y, z, yaw) for existing players;
+      // only merge metadata (nickname, avatarPreset, state, seatId) from Presence.
+      const presencePatch =
+        presencePayloads && Object.hasOwn(presencePayloads, id)
+          ? presencePayloads[id]
+          : undefined;
       const mergedPose = presencePatch
-        ? normalizePose(id, presencePatch, record.pose) ?? record.pose
+        ? mergePresenceMetadataIntoPose(record.pose, presencePatch)
         : record.pose;
       nextRemote[id] =
         mergedPose === record.pose ? record : { ...record, pose: mergedPose };
       nextBuckets[id] = toRawSegmentBucket(mergedPose.z);
-      if (state.senderLastChatAt[id] !== undefined) {
+      if (Object.hasOwn(state.senderLastChatAt, id)) {
         nextSenderLastChat[id] = state.senderLastChatAt[id];
       }
     }
 
     if (presencePayloads) {
       for (const id of activeSet) {
-        if (nextRemote[id]) {
+        if (Object.hasOwn(nextRemote, id)) {
+          continue;
+        }
+        if (!Object.hasOwn(presencePayloads, id)) {
           continue;
         }
         const payload = presencePayloads[id];
@@ -305,16 +421,18 @@ export const useMultiplayerStore = create<MultiplayerStoreState>((set, get) => (
         nextRemote[id] = {
           pose: normalized,
           activeBubble: null,
-          lastChatAt: state.senderLastChatAt[id] ?? null,
+          lastChatAt: Object.hasOwn(state.senderLastChatAt, id)
+            ? state.senderLastChatAt[id]
+            : null,
         };
         nextBuckets[id] = toRawSegmentBucket(normalized.z);
-        if (state.senderLastChatAt[id] !== undefined) {
+        if (Object.hasOwn(state.senderLastChatAt, id)) {
           nextSenderLastChat[id] = state.senderLastChatAt[id];
         }
       }
     }
 
-    if (localId && state.senderLastChatAt[localId] !== undefined) {
+    if (localId && Object.hasOwn(state.senderLastChatAt, localId)) {
       nextSenderLastChat[localId] = state.senderLastChatAt[localId];
     }
 
@@ -327,8 +445,14 @@ export const useMultiplayerStore = create<MultiplayerStoreState>((set, get) => (
   },
 
   removeRemotePlayer: (playerId) => {
+    if (!isSafePlayerId(playerId)) {
+      return;
+    }
     const state = get();
-    if (!state.remotePlayers[playerId] && state.senderLastChatAt[playerId] === undefined) {
+    if (
+      !Object.hasOwn(state.remotePlayers, playerId) &&
+      !Object.hasOwn(state.senderLastChatAt, playerId)
+    ) {
       return;
     }
 
@@ -350,7 +474,7 @@ export const useMultiplayerStore = create<MultiplayerStoreState>((set, get) => (
   },
 
   receiveChatMessage: (msg, now = Date.now()) => {
-    if (!msg || typeof msg.senderId !== 'string' || !msg.senderId.trim()) {
+    if (!msg || !isSafePlayerId(msg.senderId)) {
       return false;
     }
 
@@ -361,25 +485,35 @@ export const useMultiplayerStore = create<MultiplayerStoreState>((set, get) => (
 
     const state = get();
     const isLocal = state.localPlayer?.id === msg.senderId;
-    const remoteRecord = state.remotePlayers[msg.senderId];
+    const remoteRecord = Object.hasOwn(state.remotePlayers, msg.senderId)
+      ? state.remotePlayers[msg.senderId]
+      : undefined;
+    const storedLastChat = Object.hasOwn(state.senderLastChatAt, msg.senderId)
+      ? state.senderLastChatAt[msg.senderId]
+      : null;
 
     const lastSentAt = isLocal
-      ? state.localPlayer?.lastChatAt ?? state.senderLastChatAt[msg.senderId] ?? null
-      : remoteRecord?.lastChatAt ?? state.senderLastChatAt[msg.senderId] ?? null;
+      ? state.localPlayer?.lastChatAt ?? storedLastChat
+      : remoteRecord?.lastChatAt ?? storedLastChat;
 
     if (!canSendChat(lastSentAt, now)) {
       return false;
     }
 
     const sanitizedSenderName = sanitizeNickname(
-      msg.senderName || (isLocal ? state.localPlayer?.nickname ?? '' : remoteRecord?.pose.nickname ?? ''),
+      msg.senderName ||
+        (isLocal
+          ? state.localPlayer?.nickname ?? ''
+          : remoteRecord?.pose.nickname ?? ''),
       'Tamu'
     );
 
-    const messageId =
-      typeof msg.id === 'string' && msg.id.trim().length > 0
-        ? msg.id.trim()
-        : `${msg.senderId}-${now}`;
+    const messageId = buildUniqueChatId(
+      msg.id,
+      msg.senderId,
+      now,
+      state.chatLog
+    );
 
     const cleanMessage: ChatMessagePayload = {
       id: messageId,
@@ -442,6 +576,9 @@ export const useMultiplayerStore = create<MultiplayerStoreState>((set, get) => (
   },
 
   clearExpiredBubble: (playerId, bubbleId) => {
+    if (!isSafePlayerId(playerId)) {
+      return;
+    }
     const state = get();
     if (state.localPlayer && state.localPlayer.id === playerId) {
       const currentBubble = state.localPlayer.activeBubble;
@@ -460,7 +597,9 @@ export const useMultiplayerStore = create<MultiplayerStoreState>((set, get) => (
       return;
     }
 
-    const remote = state.remotePlayers[playerId];
+    const remote = Object.hasOwn(state.remotePlayers, playerId)
+      ? state.remotePlayers[playerId]
+      : undefined;
     if (!remote || !remote.activeBubble) {
       return;
     }

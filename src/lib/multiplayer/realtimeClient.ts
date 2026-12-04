@@ -58,6 +58,33 @@ export interface ExhibitionRealtimeClientOptions {
 }
 
 const MAX_SHARD_HOPS = 20;
+const POSE_CHANGE_EPSILON = 0.001;
+
+interface LastTransmittedPose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  state: AvatarState;
+  seatId: string | null;
+}
+
+function hasPoseChanged(
+  prev: LastTransmittedPose | null,
+  next: PlayerPosePayload
+): boolean {
+  if (!prev) {
+    return true;
+  }
+  return (
+    Math.abs(next.x - prev.x) >= POSE_CHANGE_EPSILON ||
+    Math.abs(next.y - prev.y) >= POSE_CHANGE_EPSILON ||
+    Math.abs(next.z - prev.z) >= POSE_CHANGE_EPSILON ||
+    Math.abs(next.yaw - prev.yaw) >= POSE_CHANGE_EPSILON ||
+    next.state !== prev.state ||
+    (next.seatId ?? null) !== prev.seatId
+  );
+}
 
 function extractPresencePayloads(
   presenceState: Record<string, Array<Record<string, unknown>>>
@@ -105,6 +132,7 @@ export class ExhibitionRealtimeClient {
 
   private currentRoomId = 'exhibition-room-1';
   private latestLocalPose: PlayerPosePayload | null = null;
+  private lastTransmittedPose: LastTransmittedPose | null = null;
   private lastPoseSentAt = 0;
 
   private reconnectAttempt = 0;
@@ -138,6 +166,7 @@ export class ExhibitionRealtimeClient {
     this.shardHopCount = 0;
     this.observedRoomCounts = {};
     this.lastPoseSentAt = 0;
+    this.lastTransmittedPose = null;
 
     const timestamp = this.now();
     const sanitizedNickname = sanitizeNickname(localPlayer.nickname, 'Tamu');
@@ -181,6 +210,7 @@ export class ExhibitionRealtimeClient {
     this.currentRoomId = roomId;
     this.isSubscribed = false;
     this.shardCheckPending = true;
+    this.lastTransmittedPose = null;
 
     const storeState = this.store.getState();
     storeState.setRoomId(roomId);
@@ -265,7 +295,43 @@ export class ExhibitionRealtimeClient {
       if (!latest) {
         return;
       }
-      this.store.getState().upsertRemotePose({
+
+      const currentStore = this.store.getState();
+      const existing = Object.hasOwn(currentStore.remotePlayers, key)
+        ? currentStore.remotePlayers[key]
+        : undefined;
+
+      // Preserve live Broadcast coordinates if this player is already known;
+      // only seed initial coordinates from Presence for brand-new joiners.
+      if (existing) {
+        currentStore.upsertRemotePose({
+          ...existing.pose,
+          nickname:
+            typeof latest.nickname === 'string'
+              ? latest.nickname
+              : existing.pose.nickname,
+          avatarPreset:
+            typeof latest.avatarPreset === 'string'
+              ? latest.avatarPreset
+              : existing.pose.avatarPreset,
+          state:
+            latest.state === 'walking' ||
+            latest.state === 'sitting' ||
+            latest.state === 'idle'
+              ? latest.state
+              : existing.pose.state,
+          seatId:
+            latest.seatId !== undefined
+              ? typeof latest.seatId === 'string'
+                ? latest.seatId
+                : null
+              : existing.pose.seatId ?? null,
+          sentAt: this.now(),
+        });
+        return;
+      }
+
+      currentStore.upsertRemotePose({
         id: key,
         nickname:
           typeof latest.nickname === 'string' ? latest.nickname : 'Tamu',
@@ -273,12 +339,18 @@ export class ExhibitionRealtimeClient {
           typeof latest.avatarPreset === 'string'
             ? latest.avatarPreset
             : 'cyan',
-        x: typeof latest.x === 'number' && Number.isFinite(latest.x) ? latest.x : 0,
+        x:
+          typeof latest.x === 'number' && Number.isFinite(latest.x)
+            ? latest.x
+            : 0,
         y:
           typeof latest.y === 'number' && Number.isFinite(latest.y)
             ? latest.y
             : STANDING_EYE_HEIGHT,
-        z: typeof latest.z === 'number' && Number.isFinite(latest.z) ? latest.z : 4,
+        z:
+          typeof latest.z === 'number' && Number.isFinite(latest.z)
+            ? latest.z
+            : 4,
         yaw:
           typeof latest.yaw === 'number' && Number.isFinite(latest.yaw)
             ? latest.yaw
@@ -425,6 +497,9 @@ export class ExhibitionRealtimeClient {
     if (!shouldBroadcastPose(this.lastPoseSentAt, timestamp)) {
       return false;
     }
+    if (!hasPoseChanged(this.lastTransmittedPose, this.latestLocalPose)) {
+      return false;
+    }
 
     const payload: PlayerPosePayload = {
       ...this.latestLocalPose,
@@ -433,6 +508,14 @@ export class ExhibitionRealtimeClient {
     };
 
     this.lastPoseSentAt = timestamp;
+    this.lastTransmittedPose = {
+      x: payload.x,
+      y: payload.y,
+      z: payload.z,
+      yaw: payload.yaw,
+      state: payload.state,
+      seatId: payload.seatId ?? null,
+    };
     void Promise.resolve(
       this.channel.send({
         type: 'broadcast',
@@ -529,6 +612,14 @@ export class ExhibitionRealtimeClient {
     });
 
     this.lastPoseSentAt = timestamp;
+    this.lastTransmittedPose = {
+      x: poseSnapshot.x,
+      y: poseSnapshot.y,
+      z: poseSnapshot.z,
+      yaw: poseSnapshot.yaw,
+      state: poseSnapshot.state,
+      seatId: poseSnapshot.seatId ?? null,
+    };
     void Promise.resolve(
       this.channel.send({
         type: 'broadcast',
@@ -546,6 +637,7 @@ export class ExhibitionRealtimeClient {
     this.teardownCurrentChannel();
     this.reconnectAttempt = 0;
     this.lastPoseSentAt = 0;
+    this.lastTransmittedPose = null;
 
     const storeState = this.store.getState();
     storeState.setConnectionStatus('disconnected');

@@ -1,6 +1,13 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import * as THREE from 'three';
 import { Text } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
@@ -217,11 +224,31 @@ function LowPolyAvatarItem({
 
   const elapsedRef = useRef(0);
 
-  const torsoMat =
-    resources.presetMats[avatarPreset] ?? resources.presetMats.cyan;
+  const torsoMat = Object.hasOwn(resources.presetMats, avatarPreset)
+    ? resources.presetMats[avatarPreset]
+    : resources.presetMats.cyan;
+
+  // Initialize root transform once on mount so useFrame exclusively owns lerp without
+  // re-render prop snaps when bubbles appear or expire.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) {
+      return;
+    }
+    const init = currentTransformRef.current;
+    if (root.position && typeof root.position.set === 'function') {
+      root.position.set(init.x, 0, init.z);
+    }
+    if (root.rotation && typeof root.rotation.set === 'function') {
+      root.rotation.set(0, init.yaw, 0);
+    }
+  }, []);
 
   useFrame((state, rawDelta) => {
-    const record = useMultiplayerStore.getState().remotePlayers[playerId];
+    const allPlayers = useMultiplayerStore.getState().remotePlayers;
+    const record = Object.hasOwn(allPlayers, playerId)
+      ? allPlayers[playerId]
+      : undefined;
     if (!record || !rootRef.current) {
       return;
     }
@@ -254,8 +281,9 @@ function LowPolyAvatarItem({
 
     if (leftLegRef.current && rightLegRef.current) {
       if (posture.seatedKneeBendRad > 0) {
-        leftLegRef.current.rotation.x = -posture.seatedKneeBendRad;
-        rightLegRef.current.rotation.x = -posture.seatedKneeBendRad;
+        // Positive X rotation moves hanging legs (0, -L, 0) forward along -Z
+        leftLegRef.current.rotation.x = posture.seatedKneeBendRad;
+        rightLegRef.current.rotation.x = posture.seatedKneeBendRad;
       } else {
         leftLegRef.current.rotation.x = posture.legSwingRad;
         rightLegRef.current.rotation.x = -posture.legSwingRad;
@@ -264,16 +292,7 @@ function LowPolyAvatarItem({
   });
 
   return (
-    <group
-      ref={rootRef}
-      name={`Avatar_${playerId}`}
-      position={[
-        initialPose?.x ?? 0,
-        0,
-        initialPose?.z ?? 4,
-      ]}
-      rotation={[0, initialPose?.yaw ?? 0, 0]}
-    >
+    <group ref={rootRef} name={`Avatar_${playerId}`}>
       <group ref={bodyRef} name={`AvatarBody_${playerId}`}>
         {/* Head */}
         <mesh
@@ -312,7 +331,11 @@ function LowPolyAvatarItem({
         </group>
 
         {/* Left Leg */}
-        <group ref={leftLegRef} position={[-0.1, 0.68, 0]}>
+        <group
+          ref={leftLegRef}
+          name={`Avatar_LeftLeg_${playerId}`}
+          position={[-0.1, 0.68, 0]}
+        >
           <mesh
             geometry={resources.legGeo}
             material={resources.limbMat}
@@ -322,7 +345,11 @@ function LowPolyAvatarItem({
         </group>
 
         {/* Right Leg */}
-        <group ref={rightLegRef} position={[0.1, 0.68, 0]}>
+        <group
+          ref={rightLegRef}
+          name={`Avatar_RightLeg_${playerId}`}
+          position={[0.1, 0.68, 0]}
+        >
           <mesh
             geometry={resources.legGeo}
             material={resources.limbMat}
