@@ -3,27 +3,13 @@
 import React, { useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { STANDING_EYE_HEIGHT } from '@/lib/constants/exhibition';
+import { isWebGL2Supported } from '@/lib/vr/deviceCheck';
+
+export { isWebGL2Supported };
 
 export interface SceneCanvasProps {
   children?: React.ReactNode;
   className?: string;
-}
-
-export function isWebGL2Supported(): boolean {
-  if (typeof document === 'undefined') {
-    return false;
-  }
-  try {
-    const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2');
-    if (gl === null) {
-      return false;
-    }
-    gl.getExtension?.('WEBGL_lose_context')?.loseContext();
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export default function SceneCanvas({
