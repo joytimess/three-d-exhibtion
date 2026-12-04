@@ -59,7 +59,7 @@ describe('SceneCanvas and SceneLoader contract', () => {
     });
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       getExtension: getExtensionMock,
-    } as unknown as WebGL2RenderingContext);
+    } as never);
 
     expect(isWebGL2Supported()).toBe(true);
     expect(getExtensionMock).toHaveBeenCalledWith('WEBGL_lose_context');
