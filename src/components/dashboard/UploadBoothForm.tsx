@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { submitBooth, uploadBoothAssets } from '@/lib/supabase/booths';
 import { disposeObject3D } from '@/lib/three/dispose';
+import { createConfiguredGltfLoader } from '@/lib/three/gltfLoader';
 import {
   countObjectTriangles,
+  readBlobAsArrayBuffer,
   sanitizePlainText,
   validateGlbConstraints,
   validatePosterConstraints,
@@ -62,43 +63,71 @@ export function UploadBoothForm({
   const [posterError, setPosterError] = useState<string | null>(null);
 
   const [isValidatingModel, setIsValidatingModel] = useState(false);
+  const [isValidatingPoster, setIsValidatingPoster] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (modelPreviewUrl) {
-        URL.revokeObjectURL(modelPreviewUrl);
-      }
-    };
-  }, [modelPreviewUrl]);
+  const modelInputRef = useRef<HTMLInputElement>(null);
+  const posterInputRef = useRef<HTMLInputElement>(null);
+  const modelPreviewUrlRef = useRef<string | null>(null);
+  const posterPreviewUrlRef = useRef<string | null>(null);
+  const modelSeqRef = useRef(0);
+  const posterSeqRef = useRef(0);
 
+  function replaceModelPreviewUrl(nextUrl: string | null) {
+    const prev = modelPreviewUrlRef.current;
+    if (prev && prev !== nextUrl) {
+      URL.revokeObjectURL(prev);
+    }
+    modelPreviewUrlRef.current = nextUrl;
+    setModelPreviewUrl(nextUrl);
+  }
+
+  function replacePosterPreviewUrl(nextUrl: string | null) {
+    const prev = posterPreviewUrlRef.current;
+    if (prev && prev !== nextUrl) {
+      URL.revokeObjectURL(prev);
+    }
+    posterPreviewUrlRef.current = nextUrl;
+    setPosterPreviewUrl(nextUrl);
+  }
+
+  // Unmount-only cleanup via refs so React.StrictMode effect replay does not
+  // prematurely revoke an active blob: preview URL on initial file selection.
   useEffect(() => {
     return () => {
-      if (posterPreviewUrl) {
-        URL.revokeObjectURL(posterPreviewUrl);
+      if (modelPreviewUrlRef.current) {
+        URL.revokeObjectURL(modelPreviewUrlRef.current);
+        modelPreviewUrlRef.current = null;
+      }
+      if (posterPreviewUrlRef.current) {
+        URL.revokeObjectURL(posterPreviewUrlRef.current);
+        posterPreviewUrlRef.current = null;
       }
     };
-  }, [posterPreviewUrl]);
+  }, []);
 
   async function handleModelChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const requestId = ++modelSeqRef.current;
     const file = event.target.files?.[0] ?? null;
     setModelError(null);
     setModelTriangles(null);
     setModelFile(null);
-    setModelPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
+    replaceModelPreviewUrl(null);
 
     if (!file) {
+      setIsValidatingModel(false);
       return;
     }
 
     setIsValidatingModel(true);
+    const { loader, dispose: disposeLoader } = createConfiguredGltfLoader();
     try {
-      const headerBuffer = await file.slice(0, 12).arrayBuffer();
+      const headerBuffer = await readBlobAsArrayBuffer(file.slice(0, 12));
+      if (modelSeqRef.current !== requestId) {
+        return;
+      }
       const headerBytes = new Uint8Array(headerBuffer);
 
       // Quick header & size check before parsing full GLB buffer
@@ -108,13 +137,23 @@ export function UploadBoothForm({
         return;
       }
 
-      const fullBuffer = await file.arrayBuffer();
-      const loader = new GLTFLoader();
+      const fullBuffer = await readBlobAsArrayBuffer(file);
+      if (modelSeqRef.current !== requestId) {
+        return;
+      }
       const gltf = await loader.parseAsync(fullBuffer, '');
       const triangles = countObjectTriangles(gltf.scene);
       disposeObject3D(gltf.scene);
 
-      const validation = validateGlbConstraints(file.size, triangles, headerBytes);
+      if (modelSeqRef.current !== requestId) {
+        return;
+      }
+
+      const validation = validateGlbConstraints(
+        file.size,
+        triangles,
+        headerBytes
+      );
       if (!validation.valid) {
         setModelError(validation.error ?? 'Model .glb gagal validasi.');
         return;
@@ -122,41 +161,55 @@ export function UploadBoothForm({
 
       setModelTriangles(triangles);
       setModelFile(file);
-      setModelPreviewUrl(URL.createObjectURL(file));
+      replaceModelPreviewUrl(URL.createObjectURL(file));
     } catch {
-      setModelError(
-        'Gagal membaca struktur .glb. Pastikan file glTF binary tidak korup.'
-      );
+      if (modelSeqRef.current === requestId) {
+        setModelError(
+          'Gagal membaca struktur .glb. Pastikan file glTF binary tidak korup.'
+        );
+      }
     } finally {
-      setIsValidatingModel(false);
+      disposeLoader();
+      if (modelSeqRef.current === requestId) {
+        setIsValidatingModel(false);
+      }
     }
   }
 
   async function handlePosterChange(
     event: React.ChangeEvent<HTMLInputElement>
   ) {
+    const requestId = ++posterSeqRef.current;
     const file = event.target.files?.[0] ?? null;
     setPosterError(null);
     setPosterFile(null);
-    setPosterPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
+    replacePosterPreviewUrl(null);
 
     if (!file) {
+      setIsValidatingPoster(false);
       return;
     }
 
-    const headerBuffer = await file.slice(0, 12).arrayBuffer();
-    const headerBytes = new Uint8Array(headerBuffer);
-    const validation = validatePosterConstraints(file.size, headerBytes);
-    if (!validation.valid) {
-      setPosterError(validation.error ?? 'File poster tidak valid.');
-      return;
-    }
+    setIsValidatingPoster(true);
+    try {
+      const headerBuffer = await readBlobAsArrayBuffer(file.slice(0, 12));
+      if (posterSeqRef.current !== requestId) {
+        return;
+      }
+      const headerBytes = new Uint8Array(headerBuffer);
+      const validation = validatePosterConstraints(file.size, headerBytes);
+      if (!validation.valid) {
+        setPosterError(validation.error ?? 'File poster tidak valid.');
+        return;
+      }
 
-    setPosterFile(file);
-    setPosterPreviewUrl(URL.createObjectURL(file));
+      setPosterFile(file);
+      replacePosterPreviewUrl(URL.createObjectURL(file));
+    } finally {
+      if (posterSeqRef.current === requestId) {
+        setIsValidatingPoster(false);
+      }
+    }
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -177,11 +230,13 @@ export function UploadBoothForm({
       return;
     }
 
-    const safeMaxRpm = Math.max(0, Math.min(600, Math.round(maxRpm)));
+    const numericMaxRpm = Number.isFinite(maxRpm) ? maxRpm : 120;
+    const numericDefaultRpm = Number.isFinite(defaultRpm) ? defaultRpm : 0;
+    const safeMaxRpm = Math.max(0, Math.min(600, Math.round(numericMaxRpm)));
     const safeDefaultRpm =
       interactionType === 'static'
         ? 0
-        : Math.max(0, Math.min(safeMaxRpm, Math.round(defaultRpm)));
+        : Math.max(0, Math.min(safeMaxRpm, Math.round(numericDefaultRpm)));
 
     setIsSubmitting(true);
     setSubmitStatus('Mengunggah file .glb dan poster ke Supabase Storage...');
@@ -214,14 +269,14 @@ export function UploadBoothForm({
       setModelFile(null);
       setPosterFile(null);
       setModelTriangles(null);
-      setModelPreviewUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return null;
-      });
-      setPosterPreviewUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return null;
-      });
+      replaceModelPreviewUrl(null);
+      replacePosterPreviewUrl(null);
+      if (modelInputRef.current) {
+        modelInputRef.current.value = '';
+      }
+      if (posterInputRef.current) {
+        posterInputRef.current.value = '';
+      }
       setSubmitStatus(
         'Karya berhasil dikirim! Status saat ini: pending_review (menunggu persetujuan Admin).'
       );
@@ -248,7 +303,7 @@ export function UploadBoothForm({
             Upload Karya 3D &amp; Poster Edukatif
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Batas validasi klien: `.glb` maks 8 MB &amp; 80.000 triangles, poster WebP/PNG/JPG maks 3 MB.
+            Batas validasi klien: `.glb` maks 8 MB &amp; 80.000 triangles (mendukung Draco/Meshopt), poster WebP/PNG/JPG maks 3 MB.
           </p>
         </div>
         <Link
@@ -359,8 +414,11 @@ export function UploadBoothForm({
                   type="number"
                   min={0}
                   max={maxRpm}
-                  value={defaultRpm}
-                  onChange={(e) => setDefaultRpm(Number(e.target.value))}
+                  value={Number.isFinite(defaultRpm) ? defaultRpm : 0}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setDefaultRpm(Number.isFinite(next) ? next : 0);
+                  }}
                   className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white"
                 />
               </div>
@@ -377,8 +435,11 @@ export function UploadBoothForm({
                   type="number"
                   min={1}
                   max={600}
-                  value={maxRpm}
-                  onChange={(e) => setMaxRpm(Number(e.target.value))}
+                  value={Number.isFinite(maxRpm) ? maxRpm : 120}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setMaxRpm(Number.isFinite(next) ? next : 120);
+                  }}
                   className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white"
                 />
               </div>
@@ -412,6 +473,7 @@ export function UploadBoothForm({
                 File Model 3D (.glb, maks 8 MB, maks 80.000 tris) *
               </label>
               <input
+                ref={modelInputRef}
                 id="booth-model-file"
                 type="file"
                 accept=".glb,model/gltf-binary"
@@ -443,6 +505,7 @@ export function UploadBoothForm({
                 File Poster (WebP / PNG / JPG, maks 3 MB) *
               </label>
               <input
+                ref={posterInputRef}
                 id="booth-poster-file"
                 type="file"
                 accept="image/webp,image/png,image/jpeg"
@@ -477,7 +540,7 @@ export function UploadBoothForm({
 
           <button
             type="submit"
-            disabled={isSubmitting || isValidatingModel}
+            disabled={isSubmitting || isValidatingModel || isValidatingPoster}
             className="w-full rounded-lg bg-cyan-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? 'Mengunggah...' : 'Kirim Karya untuk Kurasi'}

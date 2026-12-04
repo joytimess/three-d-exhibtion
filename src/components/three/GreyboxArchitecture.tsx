@@ -1,6 +1,13 @@
 'use client';
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import * as THREE from 'three';
 import { Text } from '@react-three/drei';
 import {
@@ -34,6 +41,19 @@ export interface GreyboxArchitectureProps {
   approvedCount: number;
 }
 
+interface SharedArchitectureResources {
+  floorGeo: THREE.BoxGeometry;
+  ceilingGeo: THREE.BoxGeometry;
+  wallGeo: THREE.BoxGeometry;
+  pedestalGeo: THREE.BoxGeometry;
+  posterFrameGeo: THREE.BoxGeometry;
+  floorMat: THREE.MeshStandardMaterial;
+  ceilingMat: THREE.MeshStandardMaterial;
+  wallMat: THREE.MeshStandardMaterial;
+  pedestalMat: THREE.MeshStandardMaterial;
+  posterFrameMat: THREE.MeshStandardMaterial;
+}
+
 const LOBBY_LENGTH = 8;
 const WALL_THICKNESS = 0.2;
 const SLAB_THICKNESS = 0.1;
@@ -42,6 +62,74 @@ const POSTER_FRAME_WIDTH = 1.8;
 const POSTER_FRAME_HEIGHT = 2.2;
 const POSTER_FRAME_DEPTH = 0.08;
 const POSTER_WALL_X = SEGMENT_WIDTH / 2 - WALL_THICKNESS / 2 - 0.05;
+
+function createSharedResources(): SharedArchitectureResources {
+  return {
+    floorGeo: new THREE.BoxGeometry(
+      SEGMENT_WIDTH,
+      SLAB_THICKNESS,
+      SEGMENT_LENGTH
+    ),
+    ceilingGeo: new THREE.BoxGeometry(
+      SEGMENT_WIDTH,
+      SLAB_THICKNESS,
+      SEGMENT_LENGTH
+    ),
+    wallGeo: new THREE.BoxGeometry(
+      WALL_THICKNESS,
+      SEGMENT_HEIGHT,
+      SEGMENT_LENGTH
+    ),
+    pedestalGeo: new THREE.BoxGeometry(
+      PEDESTAL_FOOTPRINT,
+      PEDESTAL_HEIGHT,
+      PEDESTAL_FOOTPRINT
+    ),
+    posterFrameGeo: new THREE.BoxGeometry(
+      POSTER_FRAME_DEPTH,
+      POSTER_FRAME_HEIGHT,
+      POSTER_FRAME_WIDTH
+    ),
+    floorMat: new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      roughness: 0.85,
+      metalness: 0.05,
+    }),
+    ceilingMat: new THREE.MeshStandardMaterial({
+      color: '#0f172a',
+      roughness: 0.9,
+      metalness: 0.05,
+    }),
+    wallMat: new THREE.MeshStandardMaterial({
+      color: '#334155',
+      roughness: 0.8,
+      metalness: 0.05,
+    }),
+    pedestalMat: new THREE.MeshStandardMaterial({
+      color: '#475569',
+      roughness: 0.5,
+      metalness: 0.15,
+    }),
+    posterFrameMat: new THREE.MeshStandardMaterial({
+      color: '#0f172a',
+      roughness: 0.6,
+      metalness: 0.2,
+    }),
+  };
+}
+
+function disposeSharedResources(res: SharedArchitectureResources): void {
+  res.floorGeo.dispose();
+  res.ceilingGeo.dispose();
+  res.wallGeo.dispose();
+  res.pedestalGeo.dispose();
+  res.posterFrameGeo.dispose();
+  res.floorMat.dispose();
+  res.ceilingMat.dispose();
+  res.wallMat.dispose();
+  res.pedestalMat.dispose();
+  res.posterFrameMat.dispose();
+}
 
 export function buildArchitectureAnchors(segmentCount: number): {
   endCapZ: number;
@@ -105,89 +193,25 @@ export function GreyboxArchitecture({
   const pedestalsRef = useRef<THREE.InstancedMesh>(null);
   const posterFramesRef = useRef<THREE.InstancedMesh>(null);
 
-  const resources = useMemo(() => {
-    const floorGeo = new THREE.BoxGeometry(
-      SEGMENT_WIDTH,
-      SLAB_THICKNESS,
-      SEGMENT_LENGTH
-    );
-    const ceilingGeo = new THREE.BoxGeometry(
-      SEGMENT_WIDTH,
-      SLAB_THICKNESS,
-      SEGMENT_LENGTH
-    );
-    const wallGeo = new THREE.BoxGeometry(
-      WALL_THICKNESS,
-      SEGMENT_HEIGHT,
-      SEGMENT_LENGTH
-    );
-    const pedestalGeo = new THREE.BoxGeometry(
-      PEDESTAL_FOOTPRINT,
-      PEDESTAL_HEIGHT,
-      PEDESTAL_FOOTPRINT
-    );
-    const posterFrameGeo = new THREE.BoxGeometry(
-      POSTER_FRAME_DEPTH,
-      POSTER_FRAME_HEIGHT,
-      POSTER_FRAME_WIDTH
-    );
+  const [resources, setResources] =
+    useState<SharedArchitectureResources | null>(null);
 
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: '#1e293b',
-      roughness: 0.85,
-      metalness: 0.05,
-    });
-    const ceilingMat = new THREE.MeshStandardMaterial({
-      color: '#0f172a',
-      roughness: 0.9,
-      metalness: 0.05,
-    });
-    const wallMat = new THREE.MeshStandardMaterial({
-      color: '#334155',
-      roughness: 0.8,
-      metalness: 0.05,
-    });
-    const pedestalMat = new THREE.MeshStandardMaterial({
-      color: '#475569',
-      roughness: 0.5,
-      metalness: 0.15,
-    });
-    const posterFrameMat = new THREE.MeshStandardMaterial({
-      color: '#0f172a',
-      roughness: 0.6,
-      metalness: 0.2,
-    });
+  // Create and dispose shared InstancedMesh geometry/materials inside useEffect
+  // so React.StrictMode simulated remount creates fresh live GPU resources cleanly.
+  useEffect(() => {
+    const created = createSharedResources();
+    setResources(created);
 
-    return {
-      floorGeo,
-      ceilingGeo,
-      wallGeo,
-      pedestalGeo,
-      posterFrameGeo,
-      floorMat,
-      ceilingMat,
-      wallMat,
-      pedestalMat,
-      posterFrameMat,
+    return () => {
+      disposeSharedResources(created);
     };
   }, []);
 
-  useEffect(() => {
-    return () => {
-      resources.floorGeo.dispose();
-      resources.ceilingGeo.dispose();
-      resources.wallGeo.dispose();
-      resources.pedestalGeo.dispose();
-      resources.posterFrameGeo.dispose();
-      resources.floorMat.dispose();
-      resources.ceilingMat.dispose();
-      resources.wallMat.dispose();
-      resources.pedestalMat.dispose();
-      resources.posterFrameMat.dispose();
-    };
-  }, [resources]);
-
   useLayoutEffect(() => {
+    if (!resources) {
+      return;
+    }
+
     const dummy = new THREE.Object3D();
 
     const floors = floorsRef.current;
@@ -272,7 +296,7 @@ export function GreyboxArchitecture({
       posterFrames.instanceMatrix.needsUpdate = true;
       posterFrames.computeBoundingSphere();
     }
-  }, [safeSegments]);
+  }, [safeSegments, resources]);
 
   const totalBoothSlots = safeSegments * BOOTHS_PER_SEGMENT;
 
@@ -314,54 +338,74 @@ export function GreyboxArchitecture({
         </mesh>
 
         {/* Lobby Welcome & Directory Header */}
-        <Text
-          position={[0, 3.6, 0.2]}
-          rotation={[0, 0, 0]}
-          fontSize={0.42}
-          color="#e2e8f0"
-          anchorX="center"
-          anchorY="middle"
-        >
-          Auto-Expand 3D Gallery
-        </Text>
+        <Suspense fallback={null}>
+          <Text
+            position={[0, 3.6, 0.2]}
+            rotation={[0, 0, 0]}
+            fontSize={0.42}
+            color="#e2e8f0"
+            anchorX="center"
+            anchorY="middle"
+          >
+            Auto-Expand 3D Gallery
+          </Text>
+        </Suspense>
       </group>
 
-      {/* Instanced Modular Gallery Segments (constant draw calls for 1..25+ segments) */}
-      <instancedMesh
-        key={`floors-${safeSegments}`}
-        ref={floorsRef}
-        name={BLENDER_NODE_NAMES.navFloor}
-        args={[resources.floorGeo, resources.floorMat, safeSegments]}
-        frustumCulled={false}
-      />
-      <instancedMesh
-        key={`ceilings-${safeSegments}`}
-        ref={ceilingsRef}
-        name="Gallery_Ceiling"
-        args={[resources.ceilingGeo, resources.ceilingMat, safeSegments]}
-        frustumCulled={false}
-      />
-      <instancedMesh
-        key={`walls-${safeSegments}`}
-        ref={wallsRef}
-        name={BLENDER_NODE_NAMES.colliderWall}
-        args={[resources.wallGeo, resources.wallMat, safeSegments * 2]}
-        frustumCulled={false}
-      />
-      <instancedMesh
-        key={`pedestals-${safeSegments}`}
-        ref={pedestalsRef}
-        name={BLENDER_NODE_NAMES.colliderWall}
-        args={[resources.pedestalGeo, resources.pedestalMat, totalBoothSlots]}
-        frustumCulled={false}
-      />
-      <instancedMesh
-        key={`poster-frames-${safeSegments}`}
-        ref={posterFramesRef}
-        name={BLENDER_NODE_NAMES.colliderWall}
-        args={[resources.posterFrameGeo, resources.posterFrameMat, totalBoothSlots]}
-        frustumCulled={false}
-      />
+      {/* Instanced Modular Gallery Segments (dispose={null} prevents R3F auto-disposing shared geometry/material on expansion) */}
+      {resources && (
+        <>
+          <instancedMesh
+            key={`floors-${safeSegments}`}
+            ref={floorsRef}
+            name={BLENDER_NODE_NAMES.navFloor}
+            args={[resources.floorGeo, resources.floorMat, safeSegments]}
+            dispose={null}
+            frustumCulled={false}
+            {...({ 'data-shared-instanced': 'true' } as Record<string, string>)}
+          />
+          <instancedMesh
+            key={`ceilings-${safeSegments}`}
+            ref={ceilingsRef}
+            name="Gallery_Ceiling"
+            args={[resources.ceilingGeo, resources.ceilingMat, safeSegments]}
+            dispose={null}
+            frustumCulled={false}
+            {...({ 'data-shared-instanced': 'true' } as Record<string, string>)}
+          />
+          <instancedMesh
+            key={`walls-${safeSegments}`}
+            ref={wallsRef}
+            name={BLENDER_NODE_NAMES.colliderWall}
+            args={[resources.wallGeo, resources.wallMat, safeSegments * 2]}
+            dispose={null}
+            frustumCulled={false}
+            {...({ 'data-shared-instanced': 'true' } as Record<string, string>)}
+          />
+          <instancedMesh
+            key={`pedestals-${safeSegments}`}
+            ref={pedestalsRef}
+            name={BLENDER_NODE_NAMES.colliderWall}
+            args={[resources.pedestalGeo, resources.pedestalMat, totalBoothSlots]}
+            dispose={null}
+            frustumCulled={false}
+            {...({ 'data-shared-instanced': 'true' } as Record<string, string>)}
+          />
+          <instancedMesh
+            key={`poster-frames-${safeSegments}`}
+            ref={posterFramesRef}
+            name={BLENDER_NODE_NAMES.colliderWall}
+            args={[
+              resources.posterFrameGeo,
+              resources.posterFrameMat,
+              totalBoothSlots,
+            ]}
+            dispose={null}
+            frustumCulled={false}
+            {...({ 'data-shared-instanced': 'true' } as Record<string, string>)}
+          />
+        </>
+      )}
 
       {/* Interactive Corridor Waypoints (Waypoint_01..N) */}
       {anchors.waypoints.map((wp) => (
@@ -409,16 +453,18 @@ export function GreyboxArchitecture({
               <planeGeometry args={[5.4, 1.4]} />
               <meshBasicMaterial color="#0f172a" />
             </mesh>
-            <Text
-              fontSize={0.34}
-              color="#38bdf8"
-              anchorX="center"
-              anchorY="middle"
-              maxWidth={5.0}
-              textAlign="center"
-            >
-              Belum ada karya tayang
-            </Text>
+            <Suspense fallback={null}>
+              <Text
+                fontSize={0.34}
+                color="#38bdf8"
+                anchorX="center"
+                anchorY="middle"
+                maxWidth={5.0}
+                textAlign="center"
+              >
+                Belum ada karya tayang
+              </Text>
+            </Suspense>
           </group>
         )}
       </group>

@@ -1,11 +1,20 @@
 'use client';
 
-import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, useGLTF } from '@react-three/drei';
 import { NORMALIZED_MODEL_SIZE } from '@/lib/constants/exhibition';
-import { disposeObject3D } from '@/lib/three/dispose';
+import {
+  cloneObjectWithOwnedResources,
+  disposeObject3D,
+} from '@/lib/three/dispose';
 import { normalizeGlbToPedestal } from '@/lib/three/normalize';
 import {
   clampFrameDelta,
@@ -27,49 +36,16 @@ export interface Inspect3DCanvasProps {
   className?: string;
 }
 
-const CLONEABLE_TEXTURE_KEYS = [
-  'map',
-  'normalMap',
-  'roughnessMap',
-  'metalnessMap',
-  'emissiveMap',
-  'aoMap',
-  'lightMap',
-  'alphaMap',
-  'bumpMap',
-  'envMap',
-] as const;
-
-function cloneMaterialWithTextures(mat: THREE.Material): THREE.Material {
-  const clonedMat = mat.clone();
-  const record = clonedMat as unknown as Record<string, unknown>;
-  for (const key of CLONEABLE_TEXTURE_KEYS) {
-    const tex = record[key];
-    if (tex instanceof THREE.Texture) {
-      const clonedTex = tex.clone();
-      clonedTex.needsUpdate = true;
-      record[key] = clonedTex;
-    }
-  }
-  return clonedMat;
-}
-
-function cloneOwnedScene(source: THREE.Object3D): THREE.Object3D {
-  const cloned = source.clone(true);
-  cloned.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
-    if (mesh.geometry && typeof mesh.geometry.clone === 'function') {
-      mesh.geometry = mesh.geometry.clone();
-    }
-    if (mesh.material) {
-      if (Array.isArray(mesh.material)) {
-        mesh.material = mesh.material.map(cloneMaterialWithTextures);
-      } else {
-        mesh.material = cloneMaterialWithTextures(mesh.material);
-      }
-    }
-  });
-  return cloned;
+export function computeInspectPivotLayout(boundingSize: {
+  x: number;
+  y: number;
+  z: number;
+}): { pivotY: number; modelOffsetY: number } {
+  const halfHeight = Math.max(0, boundingSize.y / 2);
+  return {
+    pivotY: halfHeight,
+    modelOffsetY: -halfHeight,
+  };
 }
 
 interface InspectableModelProps {
@@ -95,10 +71,31 @@ function InspectableModel({
   const [normalizedModel, setNormalizedModel] = useState<THREE.Object3D | null>(
     null
   );
+  const [pivotY, setPivotY] = useState<number>(NORMALIZED_MODEL_SIZE / 2);
 
   useLayoutEffect(() => {
-    const instance = cloneOwnedScene(gltf.scene);
-    normalizeGlbToPedestal(instance, NORMALIZED_MODEL_SIZE, 0);
+    const instance = cloneObjectWithOwnedResources(gltf.scene);
+    let bounds: { x: number; y: number; z: number };
+    try {
+      const normalized = normalizeGlbToPedestal(
+        instance,
+        NORMALIZED_MODEL_SIZE,
+        0
+      );
+      bounds = normalized.boundingSize;
+    } catch (error) {
+      disposeObject3D(instance);
+      throw error;
+    }
+
+    const layout = computeInspectPivotLayout(bounds);
+    instance.position.y += layout.modelOffsetY;
+    instance.updateMatrixWorld(true);
+
+    if (pivotRef.current) {
+      pivotRef.current.rotation.set(0, 0, 0);
+    }
+    setPivotY(layout.pivotY);
     setNormalizedModel(instance);
 
     let mixer: THREE.AnimationMixer | null = null;
@@ -147,7 +144,7 @@ function InspectableModel({
   }
 
   return (
-    <group ref={pivotRef} name="Inspect3D_Pivot">
+    <group ref={pivotRef} name="Inspect3D_Pivot" position={[0, pivotY, 0]}>
       <primitive object={normalizedModel} />
     </group>
   );
@@ -207,7 +204,7 @@ export default function Inspect3DCanvas({
           <meshStandardMaterial color="#1e293b" roughness={0.85} />
         </mesh>
 
-        <BoothErrorBoundary boothTitle={title}>
+        <BoothErrorBoundary boothTitle={title} baseY={0}>
           <Suspense
             fallback={
               <mesh position={[0, 0.45, 0]}>

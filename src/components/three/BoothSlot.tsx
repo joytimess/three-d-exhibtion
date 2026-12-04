@@ -1,6 +1,12 @@
 'use client';
 
-import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { Text, useGLTF } from '@react-three/drei';
@@ -8,7 +14,11 @@ import {
   NORMALIZED_MODEL_SIZE,
   PEDESTAL_HEIGHT,
 } from '@/lib/constants/exhibition';
-import { disposeObject3D, disposeTexture } from '@/lib/three/dispose';
+import {
+  cloneObjectWithOwnedResources,
+  disposeObject3D,
+  disposeTexture,
+} from '@/lib/three/dispose';
 import {
   calculateBoothTransform,
   getBoothLoadZone,
@@ -29,51 +39,6 @@ const POSTER_LOCAL_Y = 2.2;
 const POSTER_WIDTH = 1.6;
 const POSTER_HEIGHT = 2.0;
 
-const CLONEABLE_TEXTURE_KEYS = [
-  'map',
-  'normalMap',
-  'roughnessMap',
-  'metalnessMap',
-  'emissiveMap',
-  'aoMap',
-  'lightMap',
-  'alphaMap',
-  'bumpMap',
-  'envMap',
-] as const;
-
-function cloneMaterialWithTextures(mat: THREE.Material): THREE.Material {
-  const clonedMat = mat.clone();
-  const record = clonedMat as unknown as Record<string, unknown>;
-  for (const key of CLONEABLE_TEXTURE_KEYS) {
-    const tex = record[key];
-    if (tex instanceof THREE.Texture) {
-      const clonedTex = tex.clone();
-      clonedTex.needsUpdate = true;
-      record[key] = clonedTex;
-    }
-  }
-  return clonedMat;
-}
-
-function cloneWithOwnedResources(source: THREE.Object3D): THREE.Object3D {
-  const cloned = source.clone(true);
-  cloned.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
-    if (mesh.geometry && typeof mesh.geometry.clone === 'function') {
-      mesh.geometry = mesh.geometry.clone();
-    }
-    if (mesh.material) {
-      if (Array.isArray(mesh.material)) {
-        mesh.material = mesh.material.map(cloneMaterialWithTextures);
-      } else {
-        mesh.material = cloneMaterialWithTextures(mesh.material);
-      }
-    }
-  });
-  return cloned;
-}
-
 interface ActiveBoothModelProps {
   modelUrl: string;
   modelNodeName: string;
@@ -93,8 +58,13 @@ function ActiveBoothModel({
   );
 
   useLayoutEffect(() => {
-    const instance = cloneWithOwnedResources(gltf.scene);
-    normalizeGlbToPedestal(instance, NORMALIZED_MODEL_SIZE, PEDESTAL_HEIGHT);
+    const instance = cloneObjectWithOwnedResources(gltf.scene);
+    try {
+      normalizeGlbToPedestal(instance, NORMALIZED_MODEL_SIZE, PEDESTAL_HEIGHT);
+    } catch (error) {
+      disposeObject3D(instance);
+      throw error;
+    }
     setNormalizedScene(instance);
 
     return () => {
@@ -197,17 +167,19 @@ function ActiveBoothPoster({
         )}
       </mesh>
       {!texture && (
-        <Text
-          position={[0, 0, 0.02]}
-          fontSize={0.14}
-          color="#cbd5e1"
-          anchorX="center"
-          anchorY="middle"
-          maxWidth={1.4}
-          textAlign="center"
-        >
-          {title}
-        </Text>
+        <Suspense fallback={null}>
+          <Text
+            position={[0, 0, 0.02]}
+            fontSize={0.14}
+            color="#cbd5e1"
+            anchorX="center"
+            anchorY="middle"
+            maxWidth={1.4}
+            textAlign="center"
+          >
+            {title}
+          </Text>
+        </Suspense>
       )}
     </group>
   );
@@ -235,16 +207,18 @@ function BoothPlaceholder({
         <planeGeometry args={[POSTER_WIDTH, POSTER_HEIGHT]} />
         <meshStandardMaterial color="#1e293b" roughness={0.9} />
       </mesh>
-      <Text
-        position={[0, PEDESTAL_HEIGHT + 0.95, 0]}
-        fontSize={0.12}
-        color="#94a3b8"
-        anchorX="center"
-        anchorY="middle"
-        maxWidth={1.4}
-      >
-        {title}
-      </Text>
+      <Suspense fallback={null}>
+        <Text
+          position={[0, PEDESTAL_HEIGHT + 0.95, 0]}
+          fontSize={0.12}
+          color="#94a3b8"
+          anchorX="center"
+          anchorY="middle"
+          maxWidth={1.4}
+        >
+          {title}
+        </Text>
+      </Suspense>
     </group>
   );
 }
@@ -332,17 +306,19 @@ export function BoothSlot({
           />
 
           {/* Booth Title Plaque on front of pedestal */}
-          <Text
-            position={[0, 0.72, 0.62]}
-            fontSize={0.11}
-            color="#e2e8f0"
-            anchorX="center"
-            anchorY="middle"
-            maxWidth={1.1}
-            textAlign="center"
-          >
-            {booth.title}
-          </Text>
+          <Suspense fallback={null}>
+            <Text
+              position={[0, 0.72, 0.62]}
+              fontSize={0.11}
+              color="#e2e8f0"
+              anchorX="center"
+              anchorY="middle"
+              maxWidth={1.1}
+              textAlign="center"
+            >
+              {booth.title}
+            </Text>
+          </Suspense>
         </>
       )}
     </group>

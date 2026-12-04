@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const MATERIAL_TEXTURE_KEYS = [
+export const MATERIAL_TEXTURE_KEYS = [
   'map',
   'normalMap',
   'roughnessMap',
@@ -63,6 +63,55 @@ export function disposeMaterial(
     return;
   }
   disposeSingleMaterial(material, disposedTextures);
+}
+
+function cloneMaterialWithOwnedTextures(
+  material: THREE.Material,
+  clonedTextures: Map<THREE.Texture, THREE.Texture>
+): THREE.Material {
+  const clonedMat = material.clone();
+  const record = clonedMat as unknown as Record<string, unknown>;
+  for (const key of MATERIAL_TEXTURE_KEYS) {
+    const value = record[key];
+    if (value instanceof THREE.Texture) {
+      let ownedTex = clonedTextures.get(value);
+      if (!ownedTex) {
+        ownedTex = value.clone();
+        ownedTex.needsUpdate = true;
+        clonedTextures.set(value, ownedTex);
+      }
+      record[key] = ownedTex;
+    }
+  }
+  return clonedMat;
+}
+
+export function cloneObjectWithOwnedResources(
+  source: THREE.Object3D
+): THREE.Object3D {
+  const cloned = source.clone(true);
+  const clonedTextures = new Map<THREE.Texture, THREE.Texture>();
+
+  cloned.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry && typeof mesh.geometry.clone === 'function') {
+      mesh.geometry = mesh.geometry.clone();
+    }
+    if (mesh.material) {
+      if (Array.isArray(mesh.material)) {
+        mesh.material = mesh.material.map((mat) =>
+          cloneMaterialWithOwnedTextures(mat, clonedTextures)
+        );
+      } else {
+        mesh.material = cloneMaterialWithOwnedTextures(
+          mesh.material,
+          clonedTextures
+        );
+      }
+    }
+  });
+
+  return cloned;
 }
 
 export function disposeObject3D(root: THREE.Object3D): void {

@@ -147,6 +147,25 @@ export function validatePosterConstraints(
   return { valid: true };
 }
 
+export function readBlobAsArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
+  if (typeof blob.arrayBuffer === 'function') {
+    return blob.arrayBuffer();
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Failed to read file as ArrayBuffer'));
+      }
+    };
+    reader.onerror = () =>
+      reject(reader.error ?? new Error('Failed to read file'));
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
 export function sanitizePlainText(input: string, maxLength: number): string {
   const withoutScripts = input
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')

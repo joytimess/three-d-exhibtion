@@ -1,12 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import { Text } from '@react-three/drei';
 import { PEDESTAL_HEIGHT } from '@/lib/constants/exhibition';
 
 export interface BoothErrorBoundaryProps {
   boothTitle: string;
   boothDescription?: string | null;
+  baseY?: number;
   fallback?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -46,38 +47,44 @@ export class BoothErrorBoundary extends React.Component<
       return this.props.fallback;
     }
 
+    const baseY = this.props.baseY ?? PEDESTAL_HEIGHT;
     const shortDesc = this.props.boothDescription
       ? this.props.boothDescription.slice(0, 80)
       : 'Model 3D gagal dimuat';
 
     return (
-      <group name="Booth_Error_Fallback">
-        <mesh position={[0, PEDESTAL_HEIGHT + 0.45, 0]}>
+      <group
+        name="Booth_Error_Fallback"
+        {...({ 'data-base-y': String(baseY) } as Record<string, string>)}
+      >
+        <mesh position={[0, baseY + 0.45, 0]}>
           <boxGeometry args={[0.7, 0.7, 0.7]} />
           <meshStandardMaterial color="#7f1d1d" wireframe />
         </mesh>
-        <Text
-          position={[0, PEDESTAL_HEIGHT + 1.05, 0]}
-          fontSize={0.14}
-          color="#fca5a5"
-          anchorX="center"
-          anchorY="middle"
-          maxWidth={1.6}
-          textAlign="center"
-        >
-          {this.props.boothTitle}
-        </Text>
-        <Text
-          position={[0, PEDESTAL_HEIGHT + 0.85, 0]}
-          fontSize={0.09}
-          color="#cbd5e1"
-          anchorX="center"
-          anchorY="middle"
-          maxWidth={1.6}
-          textAlign="center"
-        >
-          {shortDesc}
-        </Text>
+        <Suspense fallback={null}>
+          <Text
+            position={[0, baseY + 0.96, 0]}
+            fontSize={0.14}
+            color="#fca5a5"
+            anchorX="center"
+            anchorY="middle"
+            maxWidth={1.6}
+            textAlign="center"
+          >
+            {this.props.boothTitle}
+          </Text>
+          <Text
+            position={[0, baseY + 0.8, 0]}
+            fontSize={0.09}
+            color="#cbd5e1"
+            anchorX="center"
+            anchorY="middle"
+            maxWidth={1.6}
+            textAlign="center"
+          >
+            {shortDesc}
+          </Text>
+        </Suspense>
       </group>
     );
   }

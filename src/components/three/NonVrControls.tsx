@@ -30,6 +30,14 @@ const MAX_PITCH_RAD = 1.2;
 const MOVE_DAMPING = 7.0;
 const ARRIVAL_EPSILON_SQ = 0.0004;
 
+export function applyNonVrTouchAction(domElement: HTMLElement): () => void {
+  const previous = domElement.style.touchAction;
+  domElement.style.touchAction = 'none';
+  return () => {
+    domElement.style.touchAction = previous;
+  };
+}
+
 function resolveHitNodeName(obj: THREE.Object3D): string {
   let cursor: THREE.Object3D | null = obj;
   while (cursor) {
@@ -199,12 +207,15 @@ export function NonVrControls({
       draggingRef.current = false;
     };
 
+    const restoreTouchAction = applyNonVrTouchAction(domElement);
+
     domElement.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerCancel);
 
     return () => {
+      restoreTouchAction();
       domElement.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
