@@ -1,0 +1,253 @@
+'use client';
+
+import { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
+import {
+  BLENDER_NODE_NAMES,
+  STANDING_EYE_HEIGHT,
+} from '@/lib/constants/exhibition';
+import { getCameraSegmentIndex } from '@/lib/three/layout';
+import {
+  resolveWalkClickTarget,
+  type RayHitInfo,
+} from '@/lib/three/navigation';
+import { clampFrameDelta } from '@/lib/three/rpm';
+import {
+  useExhibitionStore,
+  type CameraPose,
+} from '@/stores/exhibitionStore';
+
+export interface NonVrControlsProps {
+  enabled: boolean;
+  eyeHeight?: number;
+  onPoseChange?: (pose: CameraPose) => void;
+}
+
+const DRAG_THRESHOLD_PX = 6;
+const LOOK_SENSITIVITY = 0.004;
+const MAX_PITCH_RAD = 1.2;
+const MOVE_DAMPING = 7.0;
+const ARRIVAL_EPSILON_SQ = 0.0004;
+
+function resolveHitNodeName(obj: THREE.Object3D): string {
+  let cursor: THREE.Object3D | null = obj;
+  while (cursor) {
+    const name = cursor.name;
+    if (
+      name === BLENDER_NODE_NAMES.colliderWall ||
+      name === BLENDER_NODE_NAMES.navFloor ||
+      name.startsWith(BLENDER_NODE_NAMES.waypointPrefix) ||
+      name.startsWith(BLENDER_NODE_NAMES.seatPrefix) ||
+      name.startsWith('Slot_Model_') ||
+      name.startsWith('Slot_Poster_')
+    ) {
+      return name;
+    }
+    cursor = cursor.parent;
+  }
+  return obj.name;
+}
+
+export function NonVrControls({
+  enabled,
+  eyeHeight = STANDING_EYE_HEIGHT,
+  onPoseChange,
+}: NonVrControlsProps): null {
+  const { camera, gl, scene } = useThree();
+  const activeModal = useExhibitionStore((s) => s.activeModal);
+  const cameraReturnPose = useExhibitionStore((s) => s.cameraReturnPose);
+
+  const yawRef = useRef(0);
+  const pitchRef = useRef(0);
+  const hasTargetRef = useRef(false);
+  const draggingRef = useRef(false);
+  const movedDuringDragRef = useRef(false);
+  const pointerDownPosRef = useRef({ x: 0, y: 0 });
+  const lastPointerPosRef = useRef({ x: 0, y: 0 });
+  const lastReportedSegmentRef = useRef(-1);
+  const prevModalRef = useRef(activeModal);
+  const onPoseChangeRef = useRef(onPoseChange);
+  onPoseChangeRef.current = onPoseChange;
+
+  const scratch = useMemo(
+    () => ({
+      raycaster: new THREE.Raycaster(),
+      ndc: new THREE.Vector2(),
+      euler: new THREE.Euler(0, 0, 0, 'YXZ'),
+      targetPos: new THREE.Vector3(0, eyeHeight, 4),
+      hitsBuffer: [] as RayHitInfo[],
+      pose: {
+        position: [0, eyeHeight, 4] as [number, number, number],
+        yaw: 0,
+        pitch: 0,
+      } satisfies CameraPose,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  // Restore camera pose when closing Poster or 3D Inspection modal
+  useEffect(() => {
+    const wasInspecting = prevModalRef.current !== 'none';
+    prevModalRef.current = activeModal;
+
+    if (wasInspecting && activeModal === 'none' && cameraReturnPose) {
+      camera.position.set(
+        cameraReturnPose.position[0],
+        cameraReturnPose.position[1],
+        cameraReturnPose.position[2]
+      );
+      yawRef.current = cameraReturnPose.yaw;
+      pitchRef.current = cameraReturnPose.pitch;
+      hasTargetRef.current = false;
+      scratch.euler.set(pitchRef.current, yawRef.current, 0, 'YXZ');
+      camera.quaternion.setFromEuler(scratch.euler);
+    }
+  }, [activeModal, cameraReturnPose, camera, scratch]);
+
+  useEffect(() => {
+    const domElement = gl.domElement;
+    if (!enabled || !domElement) {
+      draggingRef.current = false;
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) {
+        return;
+      }
+      draggingRef.current = true;
+      movedDuringDragRef.current = false;
+      pointerDownPosRef.current = { x: event.clientX, y: event.clientY };
+      lastPointerPosRef.current = { x: event.clientX, y: event.clientY };
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (!draggingRef.current) {
+        return;
+      }
+      const dxTotal = event.clientX - pointerDownPosRef.current.x;
+      const dyTotal = event.clientY - pointerDownPosRef.current.y;
+      if (
+        !movedDuringDragRef.current &&
+        Math.hypot(dxTotal, dyTotal) > DRAG_THRESHOLD_PX
+      ) {
+        movedDuringDragRef.current = true;
+      }
+
+      const dx = event.clientX - lastPointerPosRef.current.x;
+      const dy = event.clientY - lastPointerPosRef.current.y;
+      lastPointerPosRef.current = { x: event.clientX, y: event.clientY };
+
+      if (movedDuringDragRef.current) {
+        yawRef.current -= dx * LOOK_SENSITIVITY;
+        pitchRef.current = Math.min(
+          MAX_PITCH_RAD,
+          Math.max(-MAX_PITCH_RAD, pitchRef.current - dy * LOOK_SENSITIVITY)
+        );
+      }
+    };
+
+    const handlePointerUp = (event: PointerEvent) => {
+      if (!draggingRef.current) {
+        return;
+      }
+      draggingRef.current = false;
+
+      if (movedDuringDragRef.current) {
+        return;
+      }
+
+      const rect = domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) {
+        return;
+      }
+      scratch.ndc.set(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      scratch.raycaster.setFromCamera(scratch.ndc, camera);
+      const intersections = scratch.raycaster.intersectObjects(
+        scene.children,
+        true
+      );
+
+      scratch.hitsBuffer.length = 0;
+      for (let i = 0; i < intersections.length; i++) {
+        const hit = intersections[i];
+        scratch.hitsBuffer.push({
+          objectName: resolveHitNodeName(hit.object),
+          point: hit.point,
+          distance: hit.distance,
+        });
+      }
+
+      const segmentCount = useExhibitionStore.getState().segmentCount;
+      const resolved = resolveWalkClickTarget(
+        scratch.hitsBuffer,
+        segmentCount,
+        eyeHeight
+      );
+      if (resolved) {
+        scratch.targetPos.set(resolved[0], resolved[1], resolved[2]);
+        hasTargetRef.current = true;
+      }
+    };
+
+    const handlePointerCancel = () => {
+      draggingRef.current = false;
+    };
+
+    domElement.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
+
+    return () => {
+      domElement.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  }, [enabled, gl, camera, scene, eyeHeight, scratch]);
+
+  useFrame((_, rawDelta) => {
+    if (!enabled) {
+      return;
+    }
+
+    const dt = clampFrameDelta(rawDelta);
+
+    scratch.euler.set(pitchRef.current, yawRef.current, 0, 'YXZ');
+    camera.quaternion.setFromEuler(scratch.euler);
+
+    if (hasTargetRef.current) {
+      const alpha = 1 - Math.exp(-MOVE_DAMPING * dt);
+      camera.position.lerp(scratch.targetPos, alpha);
+      if (camera.position.distanceToSquared(scratch.targetPos) < ARRIVAL_EPSILON_SQ) {
+        camera.position.copy(scratch.targetPos);
+        hasTargetRef.current = false;
+      }
+    }
+
+    const store = useExhibitionStore.getState();
+    const nextSeg = getCameraSegmentIndex(camera.position.z, store.segmentCount);
+    if (nextSeg !== lastReportedSegmentRef.current) {
+      lastReportedSegmentRef.current = nextSeg;
+      store.updateCameraZ(camera.position.z);
+    }
+
+    const poseCb = onPoseChangeRef.current;
+    if (poseCb) {
+      scratch.pose.position[0] = camera.position.x;
+      scratch.pose.position[1] = camera.position.y;
+      scratch.pose.position[2] = camera.position.z;
+      scratch.pose.yaw = yawRef.current;
+      scratch.pose.pitch = pitchRef.current;
+      poseCb(scratch.pose);
+    }
+  });
+
+  return null;
+}
