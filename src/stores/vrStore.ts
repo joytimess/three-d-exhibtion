@@ -8,6 +8,7 @@ export type GyroPermissionState = 'unknown' | GyroPermissionResult;
 export interface VrPendingTeleport {
   position: [number, number, number];
   yaw?: number;
+  instant?: boolean;
   token: number;
 }
 
@@ -34,7 +35,8 @@ export interface VrStoreState {
   setTeleportFade: (opacity: number) => void;
   requestVrTeleport: (
     position: [number, number, number],
-    yaw?: number
+    yaw?: number,
+    instant?: boolean
   ) => void;
   clearVrTeleport: () => void;
   openVrPoster: (boothId: string) => void;
@@ -143,12 +145,13 @@ export const useVrStore = create<VrStoreState>((set, get) => ({
     set({ teleportFadeOpacity: safeOpacity });
   },
 
-  requestVrTeleport: (position, yaw) => {
+  requestVrTeleport: (position, yaw, instant) => {
     teleportTokenCounter += 1;
     set({
       pendingTeleport: {
         position: [position[0], position[1], position[2]],
         yaw,
+        instant: Boolean(instant),
         token: teleportTokenCounter,
       },
     });

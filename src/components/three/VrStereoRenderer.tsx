@@ -318,13 +318,30 @@ function VrStereoRendererActive({
     const tp = teleportRef.current;
 
     if (pending && pending.token !== tp.token) {
-      tp.active = true;
       tp.token = pending.token;
-      tp.elapsed = 0;
-      tp.teleported = false;
       tp.targetX = pending.position[0];
       tp.targetY = pending.position[1];
       tp.targetZ = pending.position[2];
+
+      if (pending.instant) {
+        currentCamera.position.set(tp.targetX, tp.targetY, tp.targetZ);
+        if (
+          !gyroRef.current.hasReading &&
+          typeof pending.yaw === 'number' &&
+          Number.isFinite(pending.yaw)
+        ) {
+          scratch.euler.set(0, pending.yaw, 0, 'YXZ');
+          currentCamera.quaternion.setFromEuler(scratch.euler);
+        }
+        tp.active = false;
+        tp.elapsed = 0;
+        tp.teleported = true;
+        vrState.clearVrTeleport();
+      } else {
+        tp.active = true;
+        tp.elapsed = 0;
+        tp.teleported = false;
+      }
     }
 
     let fadeAlpha = 0;

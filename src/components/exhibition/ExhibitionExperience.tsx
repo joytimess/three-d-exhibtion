@@ -205,7 +205,7 @@ export function ExhibitionExperience({
     if (vrMode === 'vr') {
       useVrStore
         .getState()
-        .requestVrTeleport(resolved.position, resolved.yaw);
+        .requestVrTeleport(resolved.position, resolved.yaw, true);
     } else {
       forcedTargetTokenRef.current += 1;
       setForcedCameraTarget({

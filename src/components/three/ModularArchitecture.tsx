@@ -17,6 +17,8 @@ import {
 import {
   ARCHITECTURE_MODULE_URLS,
   extractSegmentAnchors,
+  isColliderWallNodeName,
+  isNavFloorNodeName,
   validateBlenderModule,
 } from '@/lib/three/blenderContract';
 import { calculateEndCapZ } from '@/lib/three/layout';
@@ -102,6 +104,22 @@ function configureGlassAndBakedMaterials(root: THREE.Object3D): void {
   });
 }
 
+function resolveInstancedMeshContractName(
+  mesh: THREE.Mesh,
+  root: THREE.Object3D,
+  fallbackIndex: number
+): string {
+  let cursor: THREE.Object3D | null = mesh;
+  while (cursor && cursor !== root) {
+    const name = cursor.name;
+    if (name && (isNavFloorNodeName(name) || isColliderWallNodeName(name))) {
+      return name;
+    }
+    cursor = cursor.parent;
+  }
+  return mesh.name || `Gallery_Mesh_${fallbackIndex}`;
+}
+
 function extractInstancedMeshes(root: THREE.Object3D): ExtractedSegmentMesh[] {
   root.updateWorldMatrix(true, true);
   const inverseRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
@@ -117,9 +135,15 @@ function extractInstancedMeshes(root: THREE.Object3D): ExtractedSegmentMesh[] {
       inverseRoot,
       mesh.matrixWorld
     );
+    const currentIndex = index++;
+    const resolvedName = resolveInstancedMeshContractName(
+      mesh,
+      root,
+      currentIndex + 1
+    );
     result.push({
-      key: `${mesh.name || 'mesh'}-${index++}`,
-      name: mesh.name || `Gallery_Mesh_${index}`,
+      key: `${resolvedName}-${currentIndex}`,
+      name: resolvedName,
       geometry: mesh.geometry,
       material: mesh.material,
       localMatrix,
@@ -380,8 +404,8 @@ function BlenderArchitectureInner({
           rotation={[0, seat.rotationY, 0]}
           userData={{ segmentIndex: seat.segmentIndex }}
         >
-          <mesh name={BLENDER_NODE_NAMES.colliderWall} position={[0, 0.32, 0]}>
-            <boxGeometry args={[1.7, 0.64, 0.78]} />
+          <mesh name={BLENDER_NODE_NAMES.colliderWall} position={[0, 0.36, 0]}>
+            <boxGeometry args={[1.82, 0.72, 0.84]} />
             <meshBasicMaterial
               transparent
               opacity={0}

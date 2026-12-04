@@ -7,6 +7,10 @@ import {
   BLENDER_NODE_NAMES,
   STANDING_EYE_HEIGHT,
 } from '@/lib/constants/exhibition';
+import {
+  isColliderWallNodeName,
+  isNavFloorNodeName,
+} from '@/lib/three/blenderContract';
 import { getCameraSegmentIndex } from '@/lib/three/layout';
 import {
   resolveWalkClickTarget,
@@ -57,8 +61,9 @@ function resolveHitNodeName(obj: THREE.Object3D): string {
   while (cursor) {
     const name = cursor.name;
     if (
-      name === BLENDER_NODE_NAMES.colliderWall ||
-      name === BLENDER_NODE_NAMES.navFloor ||
+      isColliderWallNodeName(name) ||
+      isNavFloorNodeName(name) ||
+      name === 'Gallery_Sofa_Visual' ||
       name.startsWith(BLENDER_NODE_NAMES.waypointPrefix) ||
       name.startsWith(BLENDER_NODE_NAMES.seatPrefix) ||
       name.startsWith('Slot_Model_') ||

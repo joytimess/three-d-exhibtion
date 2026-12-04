@@ -8,6 +8,10 @@ import {
   STANDING_EYE_HEIGHT,
 } from '@/lib/constants/exhibition';
 import {
+  isColliderWallNodeName,
+  isNavFloorNodeName,
+} from '@/lib/three/blenderContract';
+import {
   resolveWalkClickTarget,
   type RayHitInfo,
 } from '@/lib/three/navigation';
@@ -35,8 +39,9 @@ function resolveNavigationNodeName(obj: THREE.Object3D): string {
   while (cursor) {
     const name = cursor.name;
     if (
-      name === BLENDER_NODE_NAMES.colliderWall ||
-      name === BLENDER_NODE_NAMES.navFloor ||
+      isColliderWallNodeName(name) ||
+      isNavFloorNodeName(name) ||
+      name === 'Gallery_Sofa_Visual' ||
       name.startsWith(BLENDER_NODE_NAMES.waypointPrefix) ||
       name.startsWith('Slot_Model_') ||
       name.startsWith('Slot_Poster_')

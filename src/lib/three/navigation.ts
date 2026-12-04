@@ -2,6 +2,10 @@ import {
   BLENDER_NODE_NAMES,
   STANDING_EYE_HEIGHT,
 } from '@/lib/constants/exhibition';
+import {
+  isColliderWallNodeName,
+  isNavFloorNodeName,
+} from '@/lib/three/blenderContract';
 import { calculateEndCapZ } from '@/lib/three/layout';
 
 export interface RayHitInfo {
@@ -28,13 +32,13 @@ export function clampWalkBounds(
 
 function isWalkableHitName(name: string): boolean {
   return (
-    name === BLENDER_NODE_NAMES.navFloor ||
+    isNavFloorNodeName(name) ||
     name.startsWith(BLENDER_NODE_NAMES.waypointPrefix)
   );
 }
 
 function isBlockingHitName(name: string): boolean {
-  if (name === BLENDER_NODE_NAMES.colliderWall) {
+  if (isColliderWallNodeName(name) || name === 'Gallery_Sofa_Visual') {
     return true;
   }
   if (
