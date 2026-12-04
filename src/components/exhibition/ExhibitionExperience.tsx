@@ -29,6 +29,7 @@ import {
   VrWorldPanels,
   parseVrGazeTarget,
 } from '@/components/three/VrWorldPanels';
+import { WindowSkybox } from '@/components/three/WindowSkybox';
 import {
   useExhibitionStore,
   type CameraPose,
@@ -514,6 +515,7 @@ export function ExhibitionExperience({
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
       <SceneLoader className="h-full w-full">
+        <WindowSkybox />
         <ModularArchitecture
           segmentCount={segmentCount}
           approvedCount={booths.length}
