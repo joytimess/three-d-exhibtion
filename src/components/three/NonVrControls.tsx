@@ -12,16 +12,25 @@ import {
   resolveWalkClickTarget,
   type RayHitInfo,
 } from '@/lib/three/navigation';
+import { findSeatAnchor } from '@/lib/three/sofa';
 import { clampFrameDelta } from '@/lib/three/rpm';
 import {
   useExhibitionStore,
   type CameraPose,
 } from '@/stores/exhibitionStore';
 
+export interface ForcedCameraTarget {
+  position: [number, number, number];
+  yaw?: number;
+  token: number;
+}
+
 export interface NonVrControlsProps {
   enabled: boolean;
   eyeHeight?: number;
+  forcedTarget?: ForcedCameraTarget | null;
   onPoseChange?: (pose: CameraPose) => void;
+  onMovementStateChange?: (isMoving: boolean) => void;
 }
 
 const DRAG_THRESHOLD_PX = 6;
@@ -39,6 +48,10 @@ export function applyNonVrTouchAction(domElement: HTMLElement): () => void {
 }
 
 function resolveHitNodeName(obj: THREE.Object3D): string {
+  const seatAnchor = findSeatAnchor(obj);
+  if (seatAnchor) {
+    return seatAnchor.name;
+  }
   let cursor: THREE.Object3D | null = obj;
   while (cursor) {
     const name = cursor.name;
@@ -60,7 +73,9 @@ function resolveHitNodeName(obj: THREE.Object3D): string {
 export function NonVrControls({
   enabled,
   eyeHeight = STANDING_EYE_HEIGHT,
+  forcedTarget = null,
   onPoseChange,
+  onMovementStateChange,
 }: NonVrControlsProps): null {
   const { camera, gl, scene } = useThree();
   const activeModal = useExhibitionStore((s) => s.activeModal);
@@ -69,6 +84,8 @@ export function NonVrControls({
   const yawRef = useRef(0);
   const pitchRef = useRef(0);
   const hasTargetRef = useRef(false);
+  const wasMovingRef = useRef(false);
+  const lastForcedTokenRef = useRef<number | null>(null);
   const draggingRef = useRef(false);
   const movedDuringDragRef = useRef(false);
   const pointerDownPosRef = useRef({ x: 0, y: 0 });
@@ -77,6 +94,8 @@ export function NonVrControls({
   const prevModalRef = useRef(activeModal);
   const onPoseChangeRef = useRef(onPoseChange);
   onPoseChangeRef.current = onPoseChange;
+  const onMovementStateChangeRef = useRef(onMovementStateChange);
+  onMovementStateChangeRef.current = onMovementStateChange;
 
   const scratch = useMemo(
     () => ({
@@ -94,6 +113,27 @@ export function NonVrControls({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
+
+  // Apply explicit camera transitions (e.g., sitting onto Seat_XX or standing up via HUD button)
+  useEffect(() => {
+    if (!forcedTarget || forcedTarget.token === lastForcedTokenRef.current) {
+      return;
+    }
+    lastForcedTokenRef.current = forcedTarget.token;
+    scratch.targetPos.set(
+      forcedTarget.position[0],
+      forcedTarget.position[1],
+      forcedTarget.position[2]
+    );
+    hasTargetRef.current = true;
+    if (
+      typeof forcedTarget.yaw === 'number' &&
+      Number.isFinite(forcedTarget.yaw)
+    ) {
+      yawRef.current = forcedTarget.yaw;
+      pitchRef.current = 0;
+    }
+  }, [forcedTarget, scratch]);
 
   // Restore camera pose when closing Poster or 3D Inspection modal
   useEffect(() => {
@@ -240,6 +280,11 @@ export function NonVrControls({
         camera.position.copy(scratch.targetPos);
         hasTargetRef.current = false;
       }
+    }
+
+    if (hasTargetRef.current !== wasMovingRef.current) {
+      wasMovingRef.current = hasTargetRef.current;
+      onMovementStateChangeRef.current?.(hasTargetRef.current);
     }
 
     const store = useExhibitionStore.getState();
