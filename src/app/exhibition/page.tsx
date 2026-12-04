@@ -44,7 +44,7 @@ export interface ExhibitionPageProps {
 
 export default async function ExhibitionPage({
   searchParams,
-}: ExhibitionPageProps = {}) {
+}: ExhibitionPageProps) {
   const [{ booths, initialNickname }, resolvedParams] = await Promise.all([
     loadExhibitionData(),
     searchParams ? searchParams : Promise.resolve({} as { booth?: string | string[] }),
