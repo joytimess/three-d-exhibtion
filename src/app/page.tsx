@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { SceneLoader } from '@/components/three/SceneLoader';
 
 export default function HomePage() {
   return (
@@ -26,6 +27,12 @@ export default function HomePage() {
           Login Exhibitor / Admin
         </Link>
       </div>
+      <section
+        aria-label="Pratinjau 3D"
+        className="mt-4 h-64 w-full overflow-hidden rounded-2xl border border-slate-800 bg-slate-950"
+      >
+        <SceneLoader />
+      </section>
     </main>
   );
 }
