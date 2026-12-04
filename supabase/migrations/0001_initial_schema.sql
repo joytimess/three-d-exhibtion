@@ -32,7 +32,8 @@ CREATE TABLE public.booths (
   slot_index integer CHECK (slot_index IS NULL OR slot_index >= 0),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT booths_rpm_range_check CHECK (default_rpm <= max_rpm)
+  CONSTRAINT booths_rpm_range_check CHECK (default_rpm <= max_rpm),
+  CONSTRAINT booths_approved_slot_not_null CHECK (status <> 'approved' OR slot_index IS NOT NULL)
 );
 
 -- 3. Indexes
@@ -98,6 +99,8 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_is_admin boolean;
+  v_current_status public.booth_status;
+  v_current_slot integer;
   v_slot integer;
   v_max_slot integer;
 BEGIN
@@ -119,8 +122,18 @@ BEGIN
   -- Serialize concurrent approvals so two admins never allocate the same slot_index
   PERFORM pg_advisory_xact_lock(hashtext('booths_slot_allocation'));
 
-  IF NOT EXISTS (SELECT 1 FROM public.booths WHERE id = p_booth_id) THEN
+  SELECT status, slot_index
+  INTO v_current_status, v_current_slot
+  FROM public.booths
+  WHERE id = p_booth_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'Booth not found: %', p_booth_id USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_current_status = 'approved' AND p_requested_slot IS NULL AND v_current_slot IS NOT NULL THEN
+    RETURN v_current_slot;
   END IF;
 
   IF p_requested_slot IS NOT NULL THEN

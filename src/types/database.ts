@@ -3,26 +3,26 @@ export type InteractionType = 'static' | 'axis_spin' | 'animation_clip';
 export type SpinAxis = 'x' | 'y' | 'z';
 export type BoothStatus = 'pending_review' | 'approved' | 'rejected' | 'archived';
 
-export interface Profile {
+export type Profile = {
   id: string;
   display_name: string;
   role: UserRole;
   created_at: string;
-}
+};
 
-export interface ProfileInsert {
+export type ProfileInsert = {
   id: string;
   display_name: string;
   role?: UserRole;
   created_at?: string;
-}
+};
 
-export interface ProfileUpdate {
+export type ProfileUpdate = {
   display_name?: string;
   role?: UserRole;
-}
+};
 
-export interface Booth {
+export type Booth = {
   id: string;
   owner_id: string;
   title: string;
@@ -39,9 +39,9 @@ export interface Booth {
   slot_index: number | null;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface BoothInsert {
+export type BoothInsert = {
   id?: string;
   owner_id: string;
   title: string;
@@ -56,9 +56,9 @@ export interface BoothInsert {
   status?: BoothStatus;
   rejection_reason?: string | null;
   slot_index?: number | null;
-}
+};
 
-export interface BoothUpdate {
+export type BoothUpdate = {
   title?: string;
   description?: string | null;
   category?: string | null;
@@ -71,9 +71,9 @@ export interface BoothUpdate {
   status?: BoothStatus;
   rejection_reason?: string | null;
   slot_index?: number | null;
-}
+};
 
-export interface Database {
+export type Database = {
   public: {
     Tables: {
       profiles: {
@@ -97,7 +97,9 @@ export interface Database {
         ];
       };
     };
-    Views: Record<string, never>;
+    Views: {
+      [_ in never]: never;
+    };
     Functions: {
       is_admin: {
         Args: Record<PropertyKey, never>;
@@ -124,6 +126,8 @@ export interface Database {
       spin_axis: SpinAxis;
       booth_status: BoothStatus;
     };
-    CompositeTypes: Record<string, never>;
+    CompositeTypes: {
+      [_ in never]: never;
+    };
   };
-}
+};

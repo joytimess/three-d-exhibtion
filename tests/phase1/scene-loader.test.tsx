@@ -51,13 +51,19 @@ describe('SceneCanvas and SceneLoader contract', () => {
     expect(screen.queryByTestId('r3f-canvas')).not.toBeInTheDocument();
   });
 
-  it('renders R3F Canvas with expected camera eye height when WebGL2 context is supported', () => {
+  it('renders R3F Canvas and releases probe WebGL2 context via WEBGL_lose_context', async () => {
     canvasPropsSpy.mockClear();
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-      {} as unknown as WebGL2RenderingContext
-    );
+    const loseContextMock = vi.fn();
+    const getExtensionMock = vi.fn().mockReturnValue({
+      loseContext: loseContextMock,
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      getExtension: getExtensionMock,
+    } as unknown as WebGL2RenderingContext);
 
     expect(isWebGL2Supported()).toBe(true);
+    expect(getExtensionMock).toHaveBeenCalledWith('WEBGL_lose_context');
+    expect(loseContextMock).toHaveBeenCalledTimes(1);
 
     render(
       <SceneCanvas>
@@ -65,7 +71,7 @@ describe('SceneCanvas and SceneLoader contract', () => {
       </SceneCanvas>
     );
 
-    expect(screen.getByTestId('r3f-canvas')).toBeInTheDocument();
+    expect(await screen.findByTestId('r3f-canvas')).toBeInTheDocument();
     expect(canvasPropsSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         camera: expect.objectContaining({

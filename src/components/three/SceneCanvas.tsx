@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { STANDING_EYE_HEIGHT } from '@/lib/constants/exhibition';
 
@@ -16,7 +16,11 @@ export function isWebGL2Supported(): boolean {
   try {
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2');
-    return gl !== null;
+    if (gl === null) {
+      return false;
+    }
+    gl.getExtension?.('WEBGL_lose_context')?.loseContext();
+    return true;
   } catch {
     return false;
   }
@@ -26,7 +30,19 @@ export default function SceneCanvas({
   children,
   className = 'h-full w-full',
 }: SceneCanvasProps) {
-  const webgl2Available = useMemo(() => isWebGL2Supported(), []);
+  const [webgl2Available, setWebgl2Available] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    setWebgl2Available(isWebGL2Supported());
+  }, []);
+
+  if (webgl2Available === null) {
+    return (
+      <div className="flex h-full min-h-[240px] w-full items-center justify-center rounded-xl border border-slate-800 bg-slate-950 text-sm text-slate-400">
+        Memeriksa dukungan WebGL 2.0...
+      </div>
+    );
+  }
 
   if (!webgl2Available) {
     return (

@@ -6,6 +6,7 @@ const signInWithPasswordMock = vi.fn();
 const signUpMock = vi.fn();
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
+const searchParamsMock = { current: new URLSearchParams() };
 
 vi.mock('@/lib/supabase/client', () => ({
   createBrowserSupabaseClient: () => ({
@@ -21,6 +22,7 @@ vi.mock('next/navigation', () => ({
     push: pushMock,
     refresh: refreshMock,
   }),
+  useSearchParams: () => searchParamsMock.current,
 }));
 
 import LoginPage from '@/app/login/page';
@@ -28,6 +30,7 @@ import LoginPage from '@/app/login/page';
 describe('LoginPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    searchParamsMock.current = new URLSearchParams();
   });
 
   it('submits email and password to signInWithPassword and displays error on failure', async () => {
@@ -58,7 +61,7 @@ describe('LoginPage', () => {
     );
   });
 
-  it('switches to sign-up mode and passes display_name in options.data', async () => {
+  it('switches to sign-up mode and passes display_name and emailRedirectTo in options', async () => {
     signUpMock.mockResolvedValueOnce({
       data: { user: { id: 'u-1' }, session: null },
       error: null,
@@ -84,11 +87,22 @@ describe('LoginPage', () => {
         email: 'raka@example.com',
         password: 'secret1234',
         options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
           data: {
             display_name: 'Raka Studio',
           },
         },
       });
     });
+  });
+
+  it('shows a friendly alert banner when redirected with ?error=auth_callback_failed', () => {
+    searchParamsMock.current = new URLSearchParams('error=auth_callback_failed');
+
+    render(<LoginPage />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /tautan verifikasi tidak valid atau sudah kedaluwarsa/i
+    );
   });
 });

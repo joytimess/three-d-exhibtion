@@ -59,6 +59,9 @@ describe('0001_initial_schema.sql contract', () => {
     expect(sql).toMatch(/CHECK\s*\(\s*max_rpm\s*>=\s*0/i);
     expect(sql).toMatch(/CHECK\s*\(\s*default_rpm\s*<=\s*max_rpm\s*\)/i);
     expect(sql).toMatch(/CHECK\s*\(\s*slot_index\s+IS\s+NULL\s+OR\s+slot_index\s*>=\s*0\s*\)/i);
+    expect(sql).toMatch(
+      /CONSTRAINT\s+booths_approved_slot_not_null\s+CHECK\s*\(\s*status\s*<>\s*'approved'\s+OR\s+slot_index\s+IS\s+NOT\s+NULL\s*\)/i
+    );
   });
 
   it('creates partial unique index on slot_index WHERE status = approved', () => {
@@ -83,6 +86,8 @@ describe('0001_initial_schema.sql contract', () => {
     expect(sql).toMatch(/SECURITY DEFINER/i);
     expect(sql).toMatch(/pg_advisory_xact_lock\s*\(/i);
     expect(sql).toMatch(/role\s*=\s*'admin'/i);
+    expect(sql).toMatch(/FOR UPDATE/i);
+    expect(sql).toMatch(/IF\s+v_current_status\s*=\s*'approved'\s+AND\s+p_requested_slot\s+IS\s+NULL\s+AND\s+v_current_slot\s+IS\s+NOT\s+NULL\s+THEN/i);
   });
 
   it('defines reject_booth RPC checking admin, non-empty reason, and clearing slot_index', () => {
