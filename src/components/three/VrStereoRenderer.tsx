@@ -243,7 +243,7 @@ function VrStereoRendererActive({
     elapsed: 0,
     teleported: false,
     targetX: 0,
-    targetY: STANDING_EYE_HEIGHT,
+    targetY: STANDING_EYE_HEIGHT as number,
     targetZ: 4,
   });
   const lastReportedSegmentRef = useRef(-1);
