@@ -20,6 +20,9 @@ export interface VrStoreState {
   pendingTeleport: VrPendingTeleport | null;
   vrPosterBoothId: string | null;
   vrInspectBoothId: string | null;
+  vrInspectRpm: number;
+  vrInspectMaxRpm: number;
+  vrInspectPlaying: boolean;
   vrQuickChatOpen: boolean;
   setNickname: (nickname: string) => void;
   setGyroPermission: (permission: GyroPermissionState) => void;
@@ -35,7 +38,13 @@ export interface VrStoreState {
   ) => void;
   clearVrTeleport: () => void;
   openVrPoster: (boothId: string) => void;
-  openVrInspect: (boothId: string) => void;
+  openVrInspect: (
+    boothId: string,
+    defaultRpm?: number,
+    maxRpm?: number
+  ) => void;
+  adjustVrRpm: (delta: number) => void;
+  toggleVrPlaying: () => void;
   closeVrPanels: () => void;
   toggleVrQuickChat: () => void;
   setVrQuickChatOpen: (open: boolean) => void;
@@ -60,6 +69,9 @@ export const useVrStore = create<VrStoreState>((set, get) => ({
   pendingTeleport: null,
   vrPosterBoothId: null,
   vrInspectBoothId: null,
+  vrInspectRpm: 0,
+  vrInspectMaxRpm: 120,
+  vrInspectPlaying: false,
   vrQuickChatOpen: false,
 
   setNickname: (nickname) => {
@@ -154,18 +166,48 @@ export const useVrStore = create<VrStoreState>((set, get) => ({
     });
   },
 
-  openVrInspect: (boothId) => {
+  openVrInspect: (boothId, defaultRpm = 0, maxRpm = 120) => {
+    const safeMax =
+      Number.isFinite(maxRpm) && maxRpm >= 0 ? maxRpm : 120;
+    const safeRpm = Number.isFinite(defaultRpm)
+      ? Math.min(safeMax, Math.max(0, defaultRpm))
+      : 0;
     set({
       vrInspectBoothId: boothId,
+      vrInspectRpm: safeRpm,
+      vrInspectMaxRpm: safeMax,
+      vrInspectPlaying: safeRpm > 0,
       vrPosterBoothId: null,
       vrQuickChatOpen: false,
     });
+  },
+
+  adjustVrRpm: (delta) => {
+    if (!Number.isFinite(delta)) {
+      return;
+    }
+    const { vrInspectRpm, vrInspectMaxRpm } = get();
+    const nextRpm = Math.min(
+      vrInspectMaxRpm,
+      Math.max(0, vrInspectRpm + delta)
+    );
+    set({
+      vrInspectRpm: nextRpm,
+      vrInspectPlaying: nextRpm > 0 ? true : false,
+    });
+  },
+
+  toggleVrPlaying: () => {
+    set((state) => ({
+      vrInspectPlaying: !state.vrInspectPlaying,
+    }));
   },
 
   closeVrPanels: () => {
     set({
       vrPosterBoothId: null,
       vrInspectBoothId: null,
+      vrInspectPlaying: false,
       vrQuickChatOpen: false,
     });
   },
@@ -190,6 +232,9 @@ export const useVrStore = create<VrStoreState>((set, get) => ({
       pendingTeleport: null,
       vrPosterBoothId: null,
       vrInspectBoothId: null,
+      vrInspectRpm: 0,
+      vrInspectMaxRpm: 120,
+      vrInspectPlaying: false,
       vrQuickChatOpen: false,
     });
   },

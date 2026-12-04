@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import * as THREE from 'three';
 import { STANDING_EYE_HEIGHT } from '@/lib/constants/exhibition';
 import {
   ROOM_PREFIX,
@@ -9,8 +10,9 @@ import {
   type PlayerPosePayload,
 } from '@/lib/multiplayer/protocol';
 import { ExhibitionRealtimeClient } from '@/lib/multiplayer/realtimeClient';
-import { computeStandPose } from '@/lib/three/sofa';
+import { computeSitPose, computeStandPose } from '@/lib/three/sofa';
 import { BoothSlot } from '@/components/three/BoothSlot';
+import { GazeReticle } from '@/components/three/GazeReticle';
 import { GreyboxArchitecture } from '@/components/three/GreyboxArchitecture';
 import {
   AVATAR_PRESET_COLORS,
@@ -22,14 +24,21 @@ import {
 } from '@/components/three/NonVrControls';
 import { SceneLoader } from '@/components/three/SceneLoader';
 import { SofaInteraction } from '@/components/three/SofaInteraction';
+import { VrStereoRenderer } from '@/components/three/VrStereoRenderer';
+import {
+  VrWorldPanels,
+  parseVrGazeTarget,
+} from '@/components/three/VrWorldPanels';
 import {
   useExhibitionStore,
   type CameraPose,
 } from '@/stores/exhibitionStore';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
+import { useVrStore } from '@/stores/vrStore';
 import type { Booth } from '@/types/database';
 import { ChatHud2D } from './ChatHud2D';
 import { Inspect3DModal } from './Inspect3DModal';
+import { InspectDevicesScreen } from './InspectDevicesScreen';
 import { PosterInspectModal } from './PosterInspectModal';
 
 export interface ExhibitionExperienceProps {
@@ -38,34 +47,74 @@ export interface ExhibitionExperienceProps {
 }
 
 const AVATAR_PRESET_KEYS = Object.keys(AVATAR_PRESET_COLORS);
+const scratchGazePos = new THREE.Vector3();
+const scratchGazeQuat = new THREE.Quaternion();
+const scratchGazeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
-function createSessionIdentity(initialNickname?: string): {
+function resolveSessionIdentity(preferredNickname?: string): {
   id: string;
   nickname: string;
   avatarPreset: string;
 } {
+  const existing = useMultiplayerStore.getState().localPlayer;
   const id =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    existing?.id ??
+    (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
-      : `guest-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      : `guest-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
-  const suffix = id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || '0001';
-  const nickname = initialNickname
-    ? sanitizeNickname(initialNickname, `Tamu-${suffix}`)
-    : `Tamu-${suffix}`;
+  const suffix =
+    id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || '0001';
+  const nickname = preferredNickname
+    ? sanitizeNickname(preferredNickname, `Tamu-${suffix}`)
+    : existing?.nickname
+      ? sanitizeNickname(existing.nickname, `Tamu-${suffix}`)
+      : `Tamu-${suffix}`;
 
   const presetIndex =
     id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) %
     AVATAR_PRESET_KEYS.length;
-  const avatarPreset = AVATAR_PRESET_KEYS[presetIndex] ?? 'cyan';
+  const avatarPreset =
+    existing?.avatarPreset ?? AVATAR_PRESET_KEYS[presetIndex] ?? 'cyan';
 
   return { id, nickname, avatarPreset };
+}
+
+function resolveBoothForGaze(
+  boothIdOrSlot: string,
+  object: THREE.Object3D,
+  booths: Booth[]
+): Booth | null {
+  const direct = booths.find((b) => b.id === boothIdOrSlot);
+  if (direct) {
+    return direct;
+  }
+
+  let cursor: THREE.Object3D | null = object;
+  while (cursor) {
+    const candidateId = cursor.userData?.boothId;
+    if (typeof candidateId === 'string' && candidateId.length > 0) {
+      const matched = booths.find((b) => b.id === candidateId);
+      if (matched) {
+        return matched;
+      }
+    }
+    cursor = cursor.parent;
+  }
+
+  return null;
 }
 
 export function ExhibitionExperience({
   initialBooths,
   initialNickname,
 }: ExhibitionExperienceProps): React.JSX.Element {
+  const vrMode = useVrStore((s) => s.mode);
+  const vrNickname = useVrStore((s) => s.nickname);
+  const fallbackNotice = useVrStore((s) => s.fallbackNotice);
+  const setFallbackNotice = useVrStore((s) => s.setFallbackNotice);
+  const exitToSelect = useVrStore((s) => s.exitToSelect);
+
   const booths = useExhibitionStore((s) => s.booths);
   const segmentCount = useExhibitionStore((s) => s.segmentCount);
   const cameraSegment = useExhibitionStore((s) => s.cameraSegment);
@@ -73,6 +122,7 @@ export function ExhibitionExperience({
   const setBooths = useExhibitionStore((s) => s.setBooths);
   const openPoster = useExhibitionStore((s) => s.openPoster);
   const openInspect3D = useExhibitionStore((s) => s.openInspect3D);
+  const closeInspection = useExhibitionStore((s) => s.closeInspection);
 
   const [forcedCameraTarget, setForcedCameraTarget] =
     useState<ForcedCameraTarget | null>(null);
@@ -105,8 +155,21 @@ export function ExhibitionExperience({
     setBooths(initialBooths);
   }, [initialBooths, setBooths]);
 
+  // Close any open 2D modal when switching into VR mode so no 2D state lingers
   useEffect(() => {
-    const identity = createSessionIdentity(initialNickname);
+    if (vrMode === 'vr') {
+      closeInspection();
+    }
+  }, [vrMode, closeInspection]);
+
+  // Connect to Supabase Realtime once the visitor leaves the Inspect Devices screen
+  const isInGallery = vrMode !== 'select';
+  useEffect(() => {
+    if (!isInGallery) {
+      return;
+    }
+
+    const identity = resolveSessionIdentity(vrNickname || initialNickname);
     broadcastPayloadRef.current.id = identity.id;
     broadcastPayloadRef.current.nickname = identity.nickname;
     broadcastPayloadRef.current.avatarPreset = identity.avatarPreset;
@@ -144,7 +207,7 @@ export function ExhibitionExperience({
         realtimeClientRef.current = null;
       }
     };
-  }, [initialNickname]);
+  }, [isInGallery, vrNickname, initialNickname]);
 
   const handlePoseChange = useCallback((pose: CameraPose) => {
     livePoseRef.current.position[0] = pose.position[0];
@@ -245,6 +308,25 @@ export function ExhibitionExperience({
     });
   }, []);
 
+  const handleVrStandUp = useCallback(() => {
+    const currentPos = livePoseRef.current.position;
+    const currentSegments = useExhibitionStore.getState().segmentCount;
+    const standPose = computeStandPose(
+      currentPos,
+      seatedYawRef.current,
+      currentSegments
+    );
+
+    const client = realtimeClientRef.current;
+    if (client) {
+      client.updatePresenceState('idle', null);
+    } else {
+      useMultiplayerStore.getState().setLocalState('idle', null);
+    }
+
+    useVrStore.getState().requestVrTeleport(standPose.position);
+  }, []);
+
   const handleSendChat = useCallback((rawText: string): boolean => {
     const client = realtimeClientRef.current;
     if (client) {
@@ -267,6 +349,115 @@ export function ExhibitionExperience({
     );
   }, []);
 
+  const handleVrQuickChat = useCallback(
+    (msg: string) => {
+      handleSendChat(msg);
+      useVrStore.getState().setVrQuickChatOpen(false);
+    },
+    [handleSendChat]
+  );
+
+  const handleVrGazeTrigger = useCallback(
+    (targetId: string, object: THREE.Object3D) => {
+      const action = parseVrGazeTarget(targetId);
+      if (!action) {
+        return;
+      }
+
+      const vrStore = useVrStore.getState();
+
+      switch (action.type) {
+        case 'waypoint': {
+          object.getWorldPosition(scratchGazePos);
+          if (useMultiplayerStore.getState().localPlayer?.state === 'sitting') {
+            handleStandFromFloor();
+          }
+          vrStore.closeVrPanels();
+          vrStore.requestVrTeleport([
+            scratchGazePos.x,
+            STANDING_EYE_HEIGHT,
+            scratchGazePos.z,
+          ]);
+          return;
+        }
+        case 'seat': {
+          object.getWorldPosition(scratchGazePos);
+          object.getWorldQuaternion(scratchGazeQuat);
+          scratchGazeEuler.setFromQuaternion(scratchGazeQuat, 'YXZ');
+          const sitPose = computeSitPose(
+            [scratchGazePos.x, scratchGazePos.y, scratchGazePos.z],
+            scratchGazeEuler.y
+          );
+          seatedYawRef.current = sitPose.yaw;
+          const client = realtimeClientRef.current;
+          if (client) {
+            client.updatePresenceState('sitting', action.id);
+          } else {
+            useMultiplayerStore.getState().setLocalState('sitting', action.id);
+          }
+          vrStore.closeVrPanels();
+          vrStore.requestVrTeleport(sitPose.position, sitPose.yaw);
+          return;
+        }
+        case 'stand': {
+          handleVrStandUp();
+          return;
+        }
+        case 'poster': {
+          const matched = resolveBoothForGaze(
+            action.boothId,
+            object,
+            useExhibitionStore.getState().booths
+          );
+          if (matched) {
+            vrStore.openVrPoster(matched.id);
+          }
+          return;
+        }
+        case 'model': {
+          const matched = resolveBoothForGaze(
+            action.boothId,
+            object,
+            useExhibitionStore.getState().booths
+          );
+          if (matched) {
+            vrStore.openVrInspect(
+              matched.id,
+              matched.default_rpm,
+              matched.max_rpm
+            );
+          }
+          return;
+        }
+        case 'rpm_delta': {
+          vrStore.adjustVrRpm(action.delta);
+          return;
+        }
+        case 'rpm_toggle': {
+          vrStore.toggleVrPlaying();
+          return;
+        }
+        case 'quick_chat_toggle': {
+          vrStore.toggleVrQuickChat();
+          return;
+        }
+        case 'quick_chat': {
+          handleVrQuickChat(action.message);
+          return;
+        }
+        case 'close_panel': {
+          vrStore.closeVrPanels();
+          return;
+        }
+        case 'exit_vr': {
+          vrStore.exitToSelect();
+          return;
+        }
+      }
+    },
+    [handleStandFromFloor, handleVrQuickChat, handleVrStandUp]
+  );
+
   const snapshotPose = useCallback((): CameraPose => {
     const p = livePoseRef.current;
     return {
@@ -278,6 +469,10 @@ export function ExhibitionExperience({
 
   const handleSelectPoster = useCallback(
     (boothId: string) => {
+      if (useVrStore.getState().mode === 'vr') {
+        useVrStore.getState().openVrPoster(boothId);
+        return;
+      }
       openPoster(boothId, snapshotPose());
     },
     [openPoster, snapshotPose]
@@ -285,10 +480,27 @@ export function ExhibitionExperience({
 
   const handleSelectModel = useCallback(
     (boothId: string) => {
+      if (useVrStore.getState().mode === 'vr') {
+        const booth = useExhibitionStore
+          .getState()
+          .booths.find((b) => b.id === boothId);
+        if (booth) {
+          useVrStore
+            .getState()
+            .openVrInspect(booth.id, booth.default_rpm, booth.max_rpm);
+        }
+        return;
+      }
       openInspect3D(boothId, snapshotPose());
     },
     [openInspect3D, snapshotPose]
   );
+
+  if (vrMode === 'select') {
+    return <InspectDevicesScreen initialNickname={initialNickname} />;
+  }
+
+  const isVrMode = vrMode === 'vr';
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
@@ -311,66 +523,99 @@ export function ExhibitionExperience({
           segmentCount={segmentCount}
         />
         <SofaInteraction
-          enabled={activeModal === 'none'}
+          enabled={!isVrMode && activeModal === 'none'}
           onSit={handleSit}
           onStand={handleStandFromFloor}
         />
         <NonVrControls
-          enabled={activeModal === 'none'}
+          enabled={!isVrMode && activeModal === 'none'}
           forcedTarget={forcedCameraTarget}
           onPoseChange={handlePoseChange}
           onMovementStateChange={handleMovementStateChange}
         />
+        <VrStereoRenderer active={isVrMode} onPoseChange={handlePoseChange} />
+        <GazeReticle active={isVrMode} onTriggerTarget={handleVrGazeTrigger} />
+        <VrWorldPanels
+          onSendQuickChat={handleVrQuickChat}
+          onStandUp={handleVrStandUp}
+        />
       </SceneLoader>
 
-      {/* Non-VR HUD Top Bar */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-4 p-4">
-        <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-2 backdrop-blur-md">
-          <Link
-            href="/"
-            className="text-sm font-bold tracking-tight text-white hover:text-cyan-300"
-          >
-            3D Exhibition
-          </Link>
-          <span className="h-4 w-px bg-slate-700" />
-          <span className="text-xs text-slate-300">
-            Segmen {cameraSegment + 1}/{segmentCount} • {booths.length} Karya
-          </span>
-        </div>
+      {/* Non-VR 2D Overlays — STRICTLY suppressed when vrMode === 'vr' so nothing leaks over StereoEffect */}
+      {!isVrMode && (
+        <>
+          <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-4 p-4">
+            <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-2 backdrop-blur-md">
+              <Link
+                href="/"
+                className="text-sm font-bold tracking-tight text-white hover:text-cyan-300"
+              >
+                3D Exhibition
+              </Link>
+              <span className="h-4 w-px bg-slate-700" />
+              <span className="text-xs text-slate-300">
+                Segmen {cameraSegment + 1}/{segmentCount} • {booths.length}{' '}
+                Karya
+              </span>
+            </div>
 
-        <nav className="pointer-events-auto flex items-center gap-2">
-          <Link
-            href="/dashboard/upload"
-            className="rounded-lg border border-slate-700 bg-slate-900/85 px-3 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-md transition hover:border-cyan-500/50 hover:text-cyan-300"
-          >
-            Upload Karya
-          </Link>
-          <Link
-            href="/admin/curation"
-            className="rounded-lg border border-slate-700 bg-slate-900/85 px-3 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-md transition hover:border-cyan-500/50 hover:text-cyan-300"
-          >
-            Kurasi Admin
-          </Link>
-        </nav>
-      </header>
+            <nav className="pointer-events-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={exitToSelect}
+                className="rounded-lg border border-indigo-500/50 bg-indigo-950/85 px-3 py-1.5 text-xs font-medium text-indigo-200 backdrop-blur-md transition hover:border-indigo-400 hover:text-white"
+              >
+                Ganti Mode / VR
+              </button>
+              <Link
+                href="/dashboard/upload"
+                className="rounded-lg border border-slate-700 bg-slate-900/85 px-3 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-md transition hover:border-cyan-500/50 hover:text-cyan-300"
+              >
+                Upload Karya
+              </Link>
+              <Link
+                href="/admin/curation"
+                className="rounded-lg border border-slate-700 bg-slate-900/85 px-3 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-md transition hover:border-cyan-500/50 hover:text-cyan-300"
+              >
+                Kurasi Admin
+              </Link>
+            </nav>
+          </header>
 
-      {/* Non-VR Multiplayer Chat Log & Stand-Up HUD */}
-      {activeModal === 'none' && (
-        <ChatHud2D
-          onSendChat={handleSendChat}
-          onStandUp={handleStandUpButton}
-        />
+          {fallbackNotice && (
+            <div
+              role="status"
+              className="fixed left-1/2 top-20 z-30 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-950/90 px-4 py-2 text-xs font-medium text-amber-200 shadow-lg backdrop-blur-md"
+            >
+              <span>{fallbackNotice}</span>
+              <button
+                type="button"
+                onClick={() => setFallbackNotice(null)}
+                className="rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/30"
+              >
+                Tutup
+              </button>
+            </div>
+          )}
+
+          {activeModal === 'none' && (
+            <ChatHud2D
+              onSendChat={handleSendChat}
+              onStandUp={handleStandUpButton}
+            />
+          )}
+
+          {activeModal === 'none' && (
+            <div className="pointer-events-none fixed bottom-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-slate-800 bg-slate-950/80 px-4 py-1.5 text-xs text-slate-300 backdrop-blur-md">
+              Klik lantai / lingkaran biru untuk berjalan • Klik sofa untuk
+              duduk • Seret untuk menoleh • Klik poster/3D untuk inspeksi
+            </div>
+          )}
+
+          <PosterInspectModal />
+          <Inspect3DModal />
+        </>
       )}
-
-      {/* Bottom Controls Hint */}
-      {activeModal === 'none' && (
-        <div className="pointer-events-none fixed bottom-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-slate-800 bg-slate-950/80 px-4 py-1.5 text-xs text-slate-300 backdrop-blur-md">
-          Klik lantai / lingkaran biru untuk berjalan • Klik sofa untuk duduk • Seret untuk menoleh • Klik poster/3D untuk inspeksi
-        </div>
-      )}
-
-      <PosterInspectModal />
-      <Inspect3DModal />
     </main>
   );
 }
