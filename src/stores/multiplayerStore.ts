@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import { STANDING_EYE_HEIGHT, SEGMENT_LENGTH } from '@/lib/constants/exhibition';
 import {
+  DEFAULT_AVATAR_PRESET_ID,
+  resolveAvatarPreset,
+} from '@/lib/multiplayer/avatarPresets';
+import {
   BUBBLE_TTL_MS,
   ROOM_PREFIX,
   canSendChat,
@@ -89,8 +93,6 @@ const RESERVED_OBJECT_KEYS = new Set([
   'toLocaleString',
 ]);
 
-const VALID_AVATAR_PRESETS = new Set(['cyan', 'amber', 'emerald']);
-
 let chatSequenceCounter = 0;
 
 export function isSafePlayerId(id: unknown): id is string {
@@ -104,14 +106,17 @@ export function isSafePlayerId(id: unknown): id is string {
   return !RESERVED_OBJECT_KEYS.has(trimmed);
 }
 
-function normalizeAvatarPreset(raw: unknown, fallback: string = 'cyan'): string {
+function normalizeAvatarPreset(
+  raw: unknown,
+  fallback: string = DEFAULT_AVATAR_PRESET_ID
+): string {
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
-    if (VALID_AVATAR_PRESETS.has(trimmed)) {
-      return trimmed;
+    if (trimmed.length > 0) {
+      return resolveAvatarPreset(trimmed).id;
     }
   }
-  return VALID_AVATAR_PRESETS.has(fallback) ? fallback : 'cyan';
+  return resolveAvatarPreset(fallback).id;
 }
 
 function buildUniqueChatId(
@@ -268,7 +273,10 @@ export const useMultiplayerStore = create<MultiplayerStoreState>((set, get) => (
       localPlayer: {
         id: player.id,
         nickname: sanitizeNickname(player.nickname, 'Tamu'),
-        avatarPreset: player.avatarPreset || 'cyan',
+        avatarPreset: normalizeAvatarPreset(
+          player.avatarPreset,
+          DEFAULT_AVATAR_PRESET_ID
+        ),
         state: player.state ?? (isSamePlayer ? existing.state : 'idle'),
         seatId:
           player.seatId !== undefined

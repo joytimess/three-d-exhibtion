@@ -9,6 +9,11 @@ import {
   resolveDeepLinkSpawnPose,
 } from '@/lib/exhibition/directory';
 import {
+  AVATAR_PRESETS,
+  DEFAULT_AVATAR_PRESET_ID,
+  resolveAvatarPreset,
+} from '@/lib/multiplayer/avatarPresets';
+import {
   ROOM_PREFIX,
   sanitizeNickname,
   type PlayerPosePayload,
@@ -18,10 +23,7 @@ import { computeSitPose, computeStandPose } from '@/lib/three/sofa';
 import { BoothSlot } from '@/components/three/BoothSlot';
 import { GazeReticle } from '@/components/three/GazeReticle';
 import { ModularArchitecture } from '@/components/three/ModularArchitecture';
-import {
-  AVATAR_PRESET_COLORS,
-  RemoteAvatarsLayer,
-} from '@/components/three/LowPolyAvatar';
+import { RemoteAvatarsLayer } from '@/components/three/LowPolyAvatar';
 import {
   NonVrControls,
   type ForcedCameraTarget,
@@ -53,7 +55,6 @@ export interface ExhibitionExperienceProps {
   initialBoothId?: string | null;
 }
 
-const AVATAR_PRESET_KEYS = Object.keys(AVATAR_PRESET_COLORS);
 const scratchGazePos = new THREE.Vector3();
 const scratchGazeQuat = new THREE.Quaternion();
 const scratchGazeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -80,9 +81,10 @@ function resolveSessionIdentity(preferredNickname?: string): {
 
   const presetIndex =
     id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) %
-    AVATAR_PRESET_KEYS.length;
-  const avatarPreset =
-    existing?.avatarPreset ?? AVATAR_PRESET_KEYS[presetIndex] ?? 'cyan';
+    AVATAR_PRESETS.length;
+  const avatarPreset = existing?.avatarPreset
+    ? resolveAvatarPreset(existing.avatarPreset).id
+    : (AVATAR_PRESETS[presetIndex]?.id ?? DEFAULT_AVATAR_PRESET_ID);
 
   return { id, nickname, avatarPreset };
 }
@@ -151,7 +153,7 @@ export function ExhibitionExperience({
   const broadcastPayloadRef = useRef<PlayerPosePayload>({
     id: '',
     nickname: 'Tamu',
-    avatarPreset: 'cyan',
+    avatarPreset: DEFAULT_AVATAR_PRESET_ID,
     x: 0,
     y: STANDING_EYE_HEIGHT,
     z: 4,

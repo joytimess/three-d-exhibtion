@@ -2,6 +2,11 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import {
+  AVATAR_PRESETS,
+  resolveAvatarPreset,
+  type AvatarPresetId,
+} from '@/lib/multiplayer/avatarPresets';
 import { sanitizeNickname } from '@/lib/multiplayer/protocol';
 import {
   detectDeviceCapabilities,
@@ -19,8 +24,6 @@ export interface InspectDevicesScreenProps {
   onEnter?: (mode: 'non-vr' | 'vr', nickname: string) => void;
 }
 
-const DEFAULT_AVATAR_PRESETS = ['cyan', 'amber', 'emerald'] as const;
-
 function createLocalPlayerId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -28,29 +31,16 @@ function createLocalPlayerId(): string {
   return `guest-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function pickAvatarPreset(id: string): string {
-  const sum = id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  return DEFAULT_AVATAR_PRESETS[sum % DEFAULT_AVATAR_PRESETS.length] ?? 'cyan';
-}
-
-function syncNicknameToMultiplayer(nickname: string): void {
+function syncIdentityToMultiplayer(
+  nickname: string,
+  avatarPreset: AvatarPresetId
+): void {
   const mp = useMultiplayerStore.getState();
-  if (mp.localPlayer) {
-    mp.setLocalPlayer({
-      id: mp.localPlayer.id,
-      nickname,
-      avatarPreset: mp.localPlayer.avatarPreset,
-      state: 'idle',
-      seatId: null,
-    });
-    return;
-  }
-
-  const id = createLocalPlayerId();
+  const id = mp.localPlayer?.id ?? createLocalPlayerId();
   mp.setLocalPlayer({
     id,
     nickname,
-    avatarPreset: pickAvatarPreset(id),
+    avatarPreset,
     state: 'idle',
     seatId: null,
   });
@@ -70,6 +60,11 @@ export function InspectDevicesScreen({
     const stored = useVrStore.getState().nickname;
     return stored && stored !== 'Tamu' ? stored : '';
   });
+  const [selectedPreset, setSelectedPreset] = useState<AvatarPresetId>(() =>
+    resolveAvatarPreset(
+      useMultiplayerStore.getState().localPlayer?.avatarPreset
+    ).id
+  );
   const [isRequestingVr, setIsRequestingVr] = useState(false);
 
   const fallbackNotice = useVrStore((s) => s.fallbackNotice);
@@ -92,7 +87,7 @@ export function InspectDevicesScreen({
       return;
     }
     const resolvedNickname = sanitizeNickname(nicknameInput, 'Tamu');
-    syncNicknameToMultiplayer(resolvedNickname);
+    syncIdentityToMultiplayer(resolvedNickname, selectedPreset);
     enterNonVr(resolvedNickname);
     onEnter?.('non-vr', resolvedNickname);
   };
@@ -111,7 +106,7 @@ export function InspectDevicesScreen({
       const permission = await permissionPromise;
       const resolvedNickname = sanitizeNickname(nicknameInput, 'Tamu');
       setGyroPermission(permission);
-      syncNicknameToMultiplayer(resolvedNickname);
+      syncIdentityToMultiplayer(resolvedNickname, selectedPreset);
 
       if (permission === 'granted') {
         if (typeof document !== 'undefined' && document.documentElement) {
@@ -274,6 +269,53 @@ export function InspectDevicesScreen({
           <p className="mt-1 text-xs text-slate-400">
             Kosongkan untuk masuk sebagai &ldquo;Tamu&rdquo;.
           </p>
+        </div>
+
+        {/* 3 Low-Poly Avatar Preset Selector (FR-016) */}
+        <div className="mt-5">
+          <p className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Pilih Preset Avatar
+          </p>
+          <div
+            role="group"
+            aria-label="Pilih Preset Avatar"
+            className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+          >
+            {AVATAR_PRESETS.map((preset) => {
+              const isSelected = selectedPreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedPreset(preset.id)}
+                  className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
+                    isSelected
+                      ? 'border-cyan-400 bg-slate-800/90 text-white shadow-md'
+                      : 'border-slate-800 bg-slate-950/75 text-slate-300 hover:border-slate-600'
+                  }`}
+                >
+                  <span
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/20"
+                    style={{ backgroundColor: preset.bodyColor }}
+                  >
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: preset.accentColor }}
+                    />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-semibold">
+                      {preset.label}
+                    </span>
+                    <span className="block text-[10px] capitalize text-slate-400">
+                      {preset.headShape}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Entry Mode Buttons */}

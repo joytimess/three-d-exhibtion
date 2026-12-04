@@ -228,7 +228,7 @@ describe('Phase 3 Code Review Regression Fixes (Critical & Important)', () => {
     expect(
       useMultiplayerStore.getState().remotePlayers['peer-evil-preset']?.pose
         .avatarPreset
-    ).toBe('cyan');
+    ).toBe('cyan-explorer');
 
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { container } = render(

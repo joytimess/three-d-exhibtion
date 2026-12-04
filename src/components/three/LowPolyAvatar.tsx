@@ -16,6 +16,13 @@ import {
   STANDING_EYE_HEIGHT,
 } from '@/lib/constants/exhibition';
 import {
+  AVATAR_PRESETS,
+  DEFAULT_AVATAR_PRESET_ID,
+  resolveAvatarPreset,
+  type AvatarHeadShape,
+  type AvatarPresetId,
+} from '@/lib/multiplayer/avatarPresets';
+import {
   isAvatarWithinProximity,
   type AvatarState,
 } from '@/lib/multiplayer/protocol';
@@ -42,13 +49,14 @@ export interface RemoteAvatarsLayerProps {
 }
 
 interface SharedAvatarResources {
-  headGeo: THREE.SphereGeometry;
+  headGeos: Record<AvatarHeadShape, THREE.BufferGeometry>;
   torsoGeo: THREE.CapsuleGeometry;
   armGeo: THREE.BoxGeometry;
   legGeo: THREE.BoxGeometry;
   skinMat: THREE.MeshStandardMaterial;
   limbMat: THREE.MeshStandardMaterial;
-  presetMats: Record<string, THREE.MeshStandardMaterial>;
+  bodyMats: Record<AvatarPresetId, THREE.MeshStandardMaterial>;
+  accentMats: Record<AvatarPresetId, THREE.MeshStandardMaterial>;
 }
 
 const AVATAR_LERP_SPEED = 10;
@@ -59,10 +67,10 @@ const SITTING_BODY_DROP = SITTING_EYE_HEIGHT - STANDING_EYE_HEIGHT; // -0.45m
 const SITTING_KNEE_BEND_RAD = 1.35;
 const TWO_PI = Math.PI * 2;
 
-export const AVATAR_PRESET_COLORS: Record<string, string> = {
-  cyan: '#06b6d4',
-  amber: '#f59e0b',
-  emerald: '#10b981',
+export const AVATAR_PRESET_COLORS: Record<AvatarPresetId, string> = {
+  'cyan-explorer': AVATAR_PRESETS[0].bodyColor,
+  'amber-curator': AVATAR_PRESETS[1].bodyColor,
+  'violet-maker': AVATAR_PRESETS[2].bodyColor,
 };
 
 function shortestAngleDelta(currentYaw: number, targetYaw: number): number {
@@ -139,17 +147,28 @@ export function getAvatarPostureOffsets(
 }
 
 function createSharedAvatarResources(): SharedAvatarResources {
-  const presetMats: Record<string, THREE.MeshStandardMaterial> = {};
-  for (const [key, hex] of Object.entries(AVATAR_PRESET_COLORS)) {
-    presetMats[key] = new THREE.MeshStandardMaterial({
-      color: hex,
+  const bodyMats = {} as Record<AvatarPresetId, THREE.MeshStandardMaterial>;
+  const accentMats = {} as Record<AvatarPresetId, THREE.MeshStandardMaterial>;
+
+  for (const preset of AVATAR_PRESETS) {
+    bodyMats[preset.id] = new THREE.MeshStandardMaterial({
+      color: preset.bodyColor,
       roughness: 0.55,
       metalness: 0.1,
+    });
+    accentMats[preset.id] = new THREE.MeshStandardMaterial({
+      color: preset.accentColor,
+      roughness: 0.45,
+      metalness: 0.18,
     });
   }
 
   return {
-    headGeo: new THREE.SphereGeometry(0.18, 12, 10),
+    headGeos: {
+      sphere: new THREE.SphereGeometry(0.18, 12, 10),
+      octahedron: new THREE.OctahedronGeometry(0.2, 0),
+      box: new THREE.BoxGeometry(0.32, 0.32, 0.32),
+    },
     torsoGeo: new THREE.CapsuleGeometry(0.18, 0.42, 4, 8),
     armGeo: new THREE.BoxGeometry(0.11, 0.48, 0.11),
     legGeo: new THREE.BoxGeometry(0.14, 0.62, 0.14),
@@ -163,18 +182,24 @@ function createSharedAvatarResources(): SharedAvatarResources {
       roughness: 0.75,
       metalness: 0.05,
     }),
-    presetMats,
+    bodyMats,
+    accentMats,
   };
 }
 
 function disposeSharedAvatarResources(res: SharedAvatarResources): void {
-  res.headGeo.dispose();
+  for (const geo of Object.values(res.headGeos)) {
+    geo.dispose();
+  }
   res.torsoGeo.dispose();
   res.armGeo.dispose();
   res.legGeo.dispose();
   res.skinMat.dispose();
   res.limbMat.dispose();
-  for (const mat of Object.values(res.presetMats)) {
+  for (const mat of Object.values(res.bodyMats)) {
+    mat.dispose();
+  }
+  for (const mat of Object.values(res.accentMats)) {
     mat.dispose();
   }
 }
@@ -192,7 +217,7 @@ function LowPolyAvatarItem({
     (s) => s.remotePlayers[playerId]?.pose.nickname ?? 'Tamu'
   );
   const avatarPreset = useMultiplayerStore(
-    (s) => s.remotePlayers[playerId]?.pose.avatarPreset ?? 'cyan'
+    (s) => s.remotePlayers[playerId]?.pose.avatarPreset ?? DEFAULT_AVATAR_PRESET_ID
   );
   const activeBubble = useMultiplayerStore(
     (s) => s.remotePlayers[playerId]?.activeBubble ?? null
@@ -224,9 +249,10 @@ function LowPolyAvatarItem({
 
   const elapsedRef = useRef(0);
 
-  const torsoMat = Object.hasOwn(resources.presetMats, avatarPreset)
-    ? resources.presetMats[avatarPreset]
-    : resources.presetMats.cyan;
+  const presetSpec = resolveAvatarPreset(avatarPreset);
+  const headGeo = resources.headGeos[presetSpec.headShape];
+  const torsoMat = resources.bodyMats[presetSpec.id];
+  const armMat = resources.accentMats[presetSpec.id];
 
   // Initialize root transform once on mount so useFrame exclusively owns lerp without
   // re-render prop snaps when bubbles appear or expire.
@@ -294,9 +320,9 @@ function LowPolyAvatarItem({
   return (
     <group ref={rootRef} name={`Avatar_${playerId}`}>
       <group ref={bodyRef} name={`AvatarBody_${playerId}`}>
-        {/* Head */}
+        {/* Head (shape matches selected preset: sphere | octahedron | box) */}
         <mesh
-          geometry={resources.headGeo}
+          geometry={headGeo}
           material={resources.skinMat}
           position={[0, 1.56, 0]}
           dispose={null}
@@ -314,7 +340,7 @@ function LowPolyAvatarItem({
         <group ref={leftArmRef} position={[-0.27, 1.24, 0]}>
           <mesh
             geometry={resources.armGeo}
-            material={torsoMat}
+            material={armMat}
             position={[0, -0.2, 0]}
             dispose={null}
           />
@@ -324,7 +350,7 @@ function LowPolyAvatarItem({
         <group ref={rightArmRef} position={[0.27, 1.24, 0]}>
           <mesh
             geometry={resources.armGeo}
-            material={torsoMat}
+            material={armMat}
             position={[0, -0.2, 0]}
             dispose={null}
           />
