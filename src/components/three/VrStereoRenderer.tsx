@@ -20,6 +20,7 @@ import {
 import { useVrStore } from '@/stores/vrStore';
 
 export const TELEPORT_FADE_DURATION_SEC = 0.2 as const;
+export const GYRO_NO_DATA_TIMEOUT_MS = 2000 as const;
 const DEFAULT_IPD_METERS = 0.064;
 
 export interface VrStereoRendererProps {
@@ -185,6 +186,24 @@ function VrStereoRendererActive({
 
   useEffect(() => {
     screenAngleRef.current = getScreenOrientationAngle();
+    let fallbackTriggered = false;
+    let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearWatchdog = () => {
+      if (watchdogTimer !== null) {
+        clearTimeout(watchdogTimer);
+        watchdogTimer = null;
+      }
+    };
+
+    const triggerGyroFallback = (reason: string) => {
+      if (fallbackTriggered) {
+        return;
+      }
+      fallbackTriggered = true;
+      clearWatchdog();
+      useVrStore.getState().fallbackToNonVr(reason);
+    };
 
     const handleOrientation = (event: DeviceOrientationEvent) => {
       if (
@@ -192,8 +211,19 @@ function VrStereoRendererActive({
         typeof event.beta !== 'number' ||
         typeof event.gamma !== 'number'
       ) {
+        if (
+          !gyroRef.current.hasReading &&
+          event.alpha === null &&
+          event.beta === null &&
+          event.gamma === null
+        ) {
+          triggerGyroFallback(
+            'Sensor gyroscope tidak mengirim data — beralih ke Mode Non-VR'
+          );
+        }
         return;
       }
+      clearWatchdog();
       gyroRef.current.alpha = event.alpha;
       gyroRef.current.beta = event.beta;
       gyroRef.current.gamma = event.gamma;
@@ -204,19 +234,37 @@ function VrStereoRendererActive({
       screenAngleRef.current = getScreenOrientationAngle();
     };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        clearWatchdog();
+        useVrStore.getState().exitToSelect();
+      }
+    };
+
+    watchdogTimer = setTimeout(() => {
+      if (!gyroRef.current.hasReading) {
+        triggerGyroFallback(
+          'Sensor gyroscope tidak merespons — beralih ke Mode Non-VR'
+        );
+      }
+    }, GYRO_NO_DATA_TIMEOUT_MS);
+
     window.addEventListener('deviceorientation', handleOrientation);
     window.addEventListener('orientationchange', handleScreenOrientationChange);
+    window.addEventListener('keydown', handleKeyDown);
     window.screen?.orientation?.addEventListener?.(
       'change',
       handleScreenOrientationChange
     );
 
     return () => {
+      clearWatchdog();
       window.removeEventListener('deviceorientation', handleOrientation);
       window.removeEventListener(
         'orientationchange',
         handleScreenOrientationChange
       );
+      window.removeEventListener('keydown', handleKeyDown);
       window.screen?.orientation?.removeEventListener?.(
         'change',
         handleScreenOrientationChange
@@ -248,8 +296,9 @@ function VrStereoRendererActive({
   });
   const lastReportedSegmentRef = useRef(-1);
 
-  // Priority 1 takes over R3F rendering ONLY while VR mode is mounted
-  useFrame(({ scene: currentScene, camera: currentCamera }, rawDelta) => {
+  // Priority -1 runs BEFORE priority 0 (GazeReticle & VrLowerDock3D) so camera gyro
+  // rotation and midpoint teleport are applied before reticle placement & raycasting.
+  useFrame(({ camera: currentCamera }, rawDelta) => {
     const dt = clampFrameDelta(rawDelta);
 
     // 1. Apply 3DoF gyroscope orientation
@@ -296,6 +345,9 @@ function VrStereoRendererActive({
       }
     }
 
+    // Ensure camera world matrix is current before priority 0 raycasting
+    currentCamera.updateMatrixWorld();
+
     const effectiveAlpha = Math.max(fadeAlpha, vrState.teleportFadeOpacity);
     const fadeMesh = fadeMeshRef.current;
     const fadeRes = fadeResourcesRef.current;
@@ -329,8 +381,10 @@ function VrStereoRendererActive({
       scratch.pose.pitch = scratch.euler.x;
       poseCb(scratch.pose);
     }
+  }, -1);
 
-    // 5. Render left/right split-screen stereo eyes
+  // Priority 1 takes over R3F rendering AFTER priority 0 reticle/panels have positioned themselves
+  useFrame(({ scene: currentScene, camera: currentCamera }) => {
     stereoEffect.render(currentScene, currentCamera);
   }, 1);
 

@@ -166,6 +166,14 @@ export function ExhibitionExperience({
   const isInGallery = vrMode !== 'select';
   useEffect(() => {
     if (!isInGallery) {
+      setForcedCameraTarget(null);
+      livePoseRef.current.position[0] = 0;
+      livePoseRef.current.position[1] = STANDING_EYE_HEIGHT;
+      livePoseRef.current.position[2] = 4;
+      livePoseRef.current.yaw = 0;
+      livePoseRef.current.pitch = 0;
+      seatedYawRef.current = 0;
+      useMultiplayerStore.getState().setLocalState('idle', null);
       return;
     }
 
@@ -324,6 +332,7 @@ export function ExhibitionExperience({
       useMultiplayerStore.getState().setLocalState('idle', null);
     }
 
+    useVrStore.getState().closeVrPanels();
     useVrStore.getState().requestVrTeleport(standPose.position);
   }, []);
 

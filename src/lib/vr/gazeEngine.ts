@@ -171,7 +171,19 @@ function classifySingleHitInto(
     return true;
   }
 
-  // 3. Corridor Waypoint_XX, Slot_Poster_XX, Slot_Model_XX
+  // 3. Reject d = 2 Booth_Placeholder meshes as opaque non-interactable blockers
+  //    so distant booths never prematurely download .glb assets or leak useGLTF cache.
+  cursor = obj;
+  while (cursor) {
+    if (cursor.name === 'Booth_Placeholder') {
+      out.targetId = null;
+      out.object = null;
+      return false;
+    }
+    cursor = cursor.parent;
+  }
+
+  // 4. Corridor Waypoint_XX, Slot_Poster_XX, Slot_Model_XX
   cursor = obj;
   while (cursor) {
     const name = cursor.name;

@@ -58,6 +58,7 @@ const PANEL_DISTANCE_METERS = 2.0;
 const DOCK_DISTANCE_METERS = 1.85;
 const DOCK_OFFSET_Y = -0.62;
 const DOCK_PITCH_FREEZE_RAD = -0.15;
+const DOCK_QUICK_CHAT_FREEZE_RAD = 0.05;
 
 export function parseVrGazeTarget(targetId: string): VrGazeAction | null {
   if (typeof targetId !== 'string') {
@@ -281,9 +282,9 @@ function VrPosterPanel3D({ booth }: { booth: Booth }): React.JSX.Element {
       <mesh position={[-0.48, 0.04, 0.01]}>
         <planeGeometry args={[1.05, 1.32]} />
         {texture ? (
-          <meshBasicMaterial map={texture} />
+          <meshBasicMaterial key={`poster-${texture.uuid}`} map={texture} />
         ) : (
-          <meshBasicMaterial color="#1e293b" />
+          <meshBasicMaterial key="poster-placeholder" color="#1e293b" />
         )}
       </mesh>
 
@@ -553,7 +554,10 @@ function VrLowerDock3D({
     }
 
     scratchEuler.setFromQuaternion(camera.quaternion, 'YXZ');
-    if (lockedYawRef.current === null || scratchEuler.x > DOCK_PITCH_FREEZE_RAD) {
+    const freezeThreshold = useVrStore.getState().vrQuickChatOpen
+      ? DOCK_QUICK_CHAT_FREEZE_RAD
+      : DOCK_PITCH_FREEZE_RAD;
+    if (lockedYawRef.current === null || scratchEuler.x > freezeThreshold) {
       lockedYawRef.current = scratchEuler.y;
     }
 
@@ -658,7 +662,12 @@ export function VrWorldPanels({
     <group name="Vr_World_Panels_Root">
       {posterBooth && <VrPosterPanel3D booth={posterBooth} />}
       {inspectBooth && <VrInspectRpmPanel3D booth={inspectBooth} />}
-      <VrLowerDock3D onSendQuickChat={onSendQuickChat} onStandUp={onStandUp} />
+      {!posterBooth && !inspectBooth && (
+        <VrLowerDock3D
+          onSendQuickChat={onSendQuickChat}
+          onStandUp={onStandUp}
+        />
+      )}
     </group>
   );
 }

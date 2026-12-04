@@ -40,8 +40,8 @@ function syncNicknameToMultiplayer(nickname: string): void {
       id: mp.localPlayer.id,
       nickname,
       avatarPreset: mp.localPlayer.avatarPreset,
-      state: mp.localPlayer.state,
-      seatId: mp.localPlayer.seatId,
+      state: 'idle',
+      seatId: null,
     });
     return;
   }
@@ -63,9 +63,13 @@ export function InspectDevicesScreen({
   const [capabilities, setCapabilities] = useState<DeviceCapabilities | null>(
     null
   );
-  const [nicknameInput, setNicknameInput] = useState<string>(
-    initialNickname ?? ''
-  );
+  const [nicknameInput, setNicknameInput] = useState<string>(() => {
+    if (initialNickname) {
+      return initialNickname;
+    }
+    const stored = useVrStore.getState().nickname;
+    return stored && stored !== 'Tamu' ? stored : '';
+  });
   const [isRequestingVr, setIsRequestingVr] = useState(false);
 
   const fallbackNotice = useVrStore((s) => s.fallbackNotice);

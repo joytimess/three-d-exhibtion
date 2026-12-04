@@ -126,11 +126,18 @@ describe('Phase 4 — VrStereoRenderer & Comfort Fade', () => {
 
       expect(acquireSpy).toHaveBeenCalledTimes(1);
       expect(stereoSetSizeMock).toHaveBeenCalledWith(800, 400);
-      expect(registeredFrames).toHaveLength(1);
-      expect(registeredFrames[0].priority).toBe(1);
+      expect(registeredFrames).toHaveLength(2);
+      const posePass = registeredFrames.find((f) => f.priority === -1);
+      const renderPass = registeredFrames.find((f) => f.priority === 1);
+      expect(posePass).toBeDefined();
+      expect(renderPass).toBeDefined();
 
-      // Step a stereo frame
-      registeredFrames[0].cb(
+      // Step a stereo frame (pose pass at -1, then stereo render pass at 1)
+      posePass!.cb(
+        { gl: mockGl, scene: mockScene, camera: mockCamera, size: mockSize },
+        0.016
+      );
+      renderPass!.cb(
         { gl: mockGl, scene: mockScene, camera: mockCamera, size: mockSize },
         0.016
       );
@@ -201,19 +208,20 @@ describe('Phase 4 — VrStereoRenderer & Comfort Fade', () => {
       vi.spyOn(sensors, 'exitAppFullscreen').mockResolvedValue(undefined);
 
       render(React.createElement(VrStereoRenderer, { active: true }));
-      expect(registeredFrames).toHaveLength(1);
+      const posePass = registeredFrames.find((f) => f.priority === -1);
+      expect(posePass).toBeDefined();
 
       useVrStore.getState().requestVrTeleport([0, 1.6, -9]);
 
       // Frame 1: 0.05s (fading to black, not teleported yet)
-      registeredFrames[0].cb(
+      posePass!.cb(
         { gl: mockGl, scene: mockScene, camera: mockCamera, size: mockSize },
         0.05
       );
       expect(mockCamera.position.z).toBeCloseTo(4, 5);
 
       // Frame 2: +0.06s -> elapsed 0.11s (past 0.1s peak darkness -> teleported!)
-      registeredFrames[0].cb(
+      posePass!.cb(
         { gl: mockGl, scene: mockScene, camera: mockCamera, size: mockSize },
         0.06
       );

@@ -409,16 +409,32 @@ export function GreyboxArchitecture({
 
       {/* Interactive Corridor Waypoints (Waypoint_01..N) */}
       {anchors.waypoints.map((wp) => (
-        <mesh
+        <group
           key={wp.id}
           name={wp.id}
           position={wp.position}
-          rotation={[-Math.PI / 2, 0, 0]}
           userData={{ segmentIndex: wp.segmentIndex }}
         >
-          <ringGeometry args={[0.28, 0.42, 24]} />
-          <meshBasicMaterial color="#38bdf8" side={THREE.DoubleSide} />
-        </mesh>
+          <mesh name="Waypoint_Ring" rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.28, 0.42, 24]} />
+            <meshBasicMaterial color="#38bdf8" side={THREE.DoubleSide} />
+          </mesh>
+          {/* Filled subtle hit disc so center-aimed VR Gaze Reticle hits reliably */}
+          <mesh
+            name="Waypoint_HitDisc"
+            position={[0, -0.002, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+          >
+            <circleGeometry args={[0.42, 24]} />
+            <meshBasicMaterial
+              color="#38bdf8"
+              transparent
+              opacity={0.08}
+              depthWrite={false}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        </group>
       ))}
 
       {/* Sofa / Seating Anchors (Seat_01..N) */}
