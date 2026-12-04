@@ -13,7 +13,7 @@ import { ExhibitionRealtimeClient } from '@/lib/multiplayer/realtimeClient';
 import { computeSitPose, computeStandPose } from '@/lib/three/sofa';
 import { BoothSlot } from '@/components/three/BoothSlot';
 import { GazeReticle } from '@/components/three/GazeReticle';
-import { GreyboxArchitecture } from '@/components/three/GreyboxArchitecture';
+import { ModularArchitecture } from '@/components/three/ModularArchitecture';
 import {
   AVATAR_PRESET_COLORS,
   RemoteAvatarsLayer,
@@ -514,7 +514,7 @@ export function ExhibitionExperience({
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
       <SceneLoader className="h-full w-full">
-        <GreyboxArchitecture
+        <ModularArchitecture
           segmentCount={segmentCount}
           approvedCount={booths.length}
         />
