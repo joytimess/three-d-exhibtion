@@ -22,6 +22,7 @@ import {
 export interface ForcedCameraTarget {
   position: [number, number, number];
   yaw?: number;
+  instant?: boolean;
   token: number;
 }
 
@@ -120,6 +121,32 @@ export function NonVrControls({
       return;
     }
     lastForcedTokenRef.current = forcedTarget.token;
+    if (forcedTarget.instant) {
+      camera.position.set(
+        forcedTarget.position[0],
+        forcedTarget.position[1],
+        forcedTarget.position[2]
+      );
+      hasTargetRef.current = false;
+      if (
+        typeof forcedTarget.yaw === 'number' &&
+        Number.isFinite(forcedTarget.yaw)
+      ) {
+        yawRef.current = forcedTarget.yaw;
+        pitchRef.current = 0;
+      }
+      scratch.euler.set(pitchRef.current, yawRef.current, 0, 'YXZ');
+      camera.quaternion.setFromEuler(scratch.euler);
+      const store = useExhibitionStore.getState();
+      const nextSeg = getCameraSegmentIndex(
+        camera.position.z,
+        store.segmentCount
+      );
+      lastReportedSegmentRef.current = nextSeg;
+      store.updateCameraZ(camera.position.z);
+      return;
+    }
+
     scratch.targetPos.set(
       forcedTarget.position[0],
       forcedTarget.position[1],
@@ -133,7 +160,7 @@ export function NonVrControls({
       yawRef.current = forcedTarget.yaw;
       pitchRef.current = 0;
     }
-  }, [forcedTarget, scratch]);
+  }, [forcedTarget, camera, scratch]);
 
   // Restore camera pose when closing Poster or 3D Inspection modal
   useEffect(() => {

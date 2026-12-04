@@ -5,6 +5,10 @@ import Link from 'next/link';
 import * as THREE from 'three';
 import { STANDING_EYE_HEIGHT } from '@/lib/constants/exhibition';
 import {
+  computeFrontOfBoothPose,
+  resolveDeepLinkSpawnPose,
+} from '@/lib/exhibition/directory';
+import {
   ROOM_PREFIX,
   sanitizeNickname,
   type PlayerPosePayload,
@@ -40,11 +44,13 @@ import type { Booth } from '@/types/database';
 import { ChatHud2D } from './ChatHud2D';
 import { Inspect3DModal } from './Inspect3DModal';
 import { InspectDevicesScreen } from './InspectDevicesScreen';
+import { LobbyDirectoryBoard } from './LobbyDirectoryBoard';
 import { PosterInspectModal } from './PosterInspectModal';
 
 export interface ExhibitionExperienceProps {
   initialBooths: Booth[];
   initialNickname?: string;
+  initialBoothId?: string | null;
 }
 
 const AVATAR_PRESET_KEYS = Object.keys(AVATAR_PRESET_COLORS);
@@ -109,6 +115,7 @@ function resolveBoothForGaze(
 export function ExhibitionExperience({
   initialBooths,
   initialNickname,
+  initialBoothId = null,
 }: ExhibitionExperienceProps): React.JSX.Element {
   const vrMode = useVrStore((s) => s.mode);
   const vrNickname = useVrStore((s) => s.nickname);
@@ -127,8 +134,10 @@ export function ExhibitionExperience({
 
   const [forcedCameraTarget, setForcedCameraTarget] =
     useState<ForcedCameraTarget | null>(null);
+  const [isDirectoryOpen, setIsDirectoryOpen] = useState(false);
   const forcedTargetTokenRef = useRef(0);
   const seatedYawRef = useRef(0);
+  const appliedDeepLinkRef = useRef<string | null>(null);
 
   const realtimeClientRef = useRef<ExhibitionRealtimeClient | null>(null);
 
@@ -156,12 +165,55 @@ export function ExhibitionExperience({
     setBooths(initialBooths);
   }, [initialBooths, setBooths]);
 
-  // Close any open 2D modal when switching into VR mode so no 2D state lingers
+  // Close any open 2D modal/directory when switching into VR mode so no 2D state lingers
   useEffect(() => {
     if (vrMode === 'vr') {
       closeInspection();
+      setIsDirectoryOpen(false);
     }
   }, [vrMode, closeInspection]);
+
+  // Apply /exhibition?booth=<id> deep-link spawn once the visitor enters the gallery (FR-015)
+  useEffect(() => {
+    if (vrMode === 'select') {
+      return;
+    }
+    const trimmedParam =
+      typeof initialBoothId === 'string' ? initialBoothId.trim() : '';
+    if (!trimmedParam || appliedDeepLinkRef.current === trimmedParam) {
+      return;
+    }
+    appliedDeepLinkRef.current = trimmedParam;
+
+    const resolved = resolveDeepLinkSpawnPose(trimmedParam, initialBooths);
+    if (!resolved) {
+      setFallbackNotice(
+        'Karya pada tautan tidak ditemukan atau belum tayang — Anda ditempatkan di Lobi Awal.'
+      );
+      return;
+    }
+
+    livePoseRef.current.position[0] = resolved.position[0];
+    livePoseRef.current.position[1] = resolved.position[1];
+    livePoseRef.current.position[2] = resolved.position[2];
+    livePoseRef.current.yaw = resolved.yaw;
+    livePoseRef.current.pitch = 0;
+    useExhibitionStore.getState().updateCameraZ(resolved.position[2]);
+
+    if (vrMode === 'vr') {
+      useVrStore
+        .getState()
+        .requestVrTeleport(resolved.position, resolved.yaw);
+    } else {
+      forcedTargetTokenRef.current += 1;
+      setForcedCameraTarget({
+        position: resolved.position,
+        yaw: resolved.yaw,
+        instant: true,
+        token: forcedTargetTokenRef.current,
+      });
+    }
+  }, [vrMode, initialBoothId, initialBooths, setFallbackNotice]);
 
   // Connect to Supabase Realtime once the visitor leaves the Inspect Devices screen
   const isInGallery = vrMode !== 'select';
@@ -477,6 +529,40 @@ export function ExhibitionExperience({
     };
   }, []);
 
+  const handleTeleportToBooth = useCallback(
+    (booth: Booth) => {
+      if (
+        typeof booth.slot_index !== 'number' ||
+        !Number.isInteger(booth.slot_index) ||
+        booth.slot_index < 0
+      ) {
+        return;
+      }
+
+      if (useMultiplayerStore.getState().localPlayer?.state === 'sitting') {
+        handleStandFromFloor();
+      }
+
+      const pose = computeFrontOfBoothPose(booth.slot_index);
+      livePoseRef.current.position[0] = pose.position[0];
+      livePoseRef.current.position[1] = pose.position[1];
+      livePoseRef.current.position[2] = pose.position[2];
+      livePoseRef.current.yaw = pose.yaw;
+      livePoseRef.current.pitch = 0;
+      useExhibitionStore.getState().updateCameraZ(pose.position[2]);
+
+      forcedTargetTokenRef.current += 1;
+      setForcedCameraTarget({
+        position: pose.position,
+        yaw: pose.yaw,
+        instant: true,
+        token: forcedTargetTokenRef.current,
+      });
+      setIsDirectoryOpen(false);
+    },
+    [handleStandFromFloor]
+  );
+
   const handleSelectPoster = useCallback(
     (boothId: string) => {
       if (useVrStore.getState().mode === 'vr') {
@@ -573,6 +659,13 @@ export function ExhibitionExperience({
             <nav className="pointer-events-auto flex items-center gap-2">
               <button
                 type="button"
+                onClick={() => setIsDirectoryOpen((prev) => !prev)}
+                className="rounded-lg border border-cyan-500/50 bg-cyan-950/85 px-3 py-1.5 text-xs font-medium text-cyan-200 backdrop-blur-md transition hover:border-cyan-400 hover:text-white"
+              >
+                {isDirectoryOpen ? 'Tutup Direktori' : 'Direktori Karya'}
+              </button>
+              <button
+                type="button"
                 onClick={exitToSelect}
                 className="rounded-lg border border-indigo-500/50 bg-indigo-950/85 px-3 py-1.5 text-xs font-medium text-indigo-200 backdrop-blur-md transition hover:border-indigo-400 hover:text-white"
               >
@@ -606,6 +699,16 @@ export function ExhibitionExperience({
               >
                 Tutup
               </button>
+            </div>
+          )}
+
+          {activeModal === 'none' && isDirectoryOpen && (
+            <div className="pointer-events-none fixed right-4 top-20 z-30 w-[calc(100vw-2rem)] max-w-sm">
+              <LobbyDirectoryBoard
+                booths={booths}
+                onTeleportToBooth={handleTeleportToBooth}
+                onClose={() => setIsDirectoryOpen(false)}
+              />
             </div>
           )}
 

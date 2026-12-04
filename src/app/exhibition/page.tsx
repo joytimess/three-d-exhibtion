@@ -38,12 +38,30 @@ async function loadExhibitionData(): Promise<{
   }
 }
 
-export default async function ExhibitionPage() {
-  const { booths, initialNickname } = await loadExhibitionData();
+export interface ExhibitionPageProps {
+  searchParams?: Promise<{ booth?: string | string[] }>;
+}
+
+export default async function ExhibitionPage({
+  searchParams,
+}: ExhibitionPageProps = {}) {
+  const [{ booths, initialNickname }, resolvedParams] = await Promise.all([
+    loadExhibitionData(),
+    searchParams ? searchParams : Promise.resolve({} as { booth?: string | string[] }),
+  ]);
+
+  const rawBoothParam = resolvedParams?.booth;
+  const initialBoothId = Array.isArray(rawBoothParam)
+    ? rawBoothParam[0] ?? null
+    : typeof rawBoothParam === 'string'
+      ? rawBoothParam
+      : null;
+
   return (
     <ExhibitionExperience
       initialBooths={booths}
       initialNickname={initialNickname}
+      initialBoothId={initialBoothId}
     />
   );
 }
