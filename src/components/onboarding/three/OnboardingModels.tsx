@@ -98,6 +98,7 @@ function OnboardingAvatar({
   }, [rig]);
 
   useEffect(() => {
+    rig.play('idle');
     return () => {
       rig.dispose();
     };

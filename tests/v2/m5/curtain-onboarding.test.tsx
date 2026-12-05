@@ -266,7 +266,8 @@ describe('M5.3 CurtainOnboarding', () => {
   it('floor plan on the welcome layer is decorative', () => {
     render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
     scrollTo(0.35);
-    expect(screen.getByText(/Layout C/)).toBeInTheDocument();
+    expect(screen.getByText('Denah Museum')).toBeInTheDocument();
+    expect(screen.queryByText(/Layout C|42m/)).not.toBeInTheDocument();
     expect(screen.getByTestId('stage-layer-1').querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 });

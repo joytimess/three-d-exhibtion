@@ -2,12 +2,12 @@
 
 import React from 'react';
 import { Button } from '@/components/ui/Button';
-import { THEME_HEX } from '@/lib/constants/theme';
 import {
   AVATAR_PRESETS,
   type AvatarPresetId,
 } from '@/lib/multiplayer/avatarPresets';
 import type { OnboardingMode, OnboardingStage } from '@/lib/onboarding/stages';
+import { MuseumFloorPlan } from './MuseumFloorPlan';
 
 export interface OnboardingStageCardsProps {
   stage: OnboardingStage;
@@ -61,29 +61,6 @@ const AVATAR_ROLE: Record<AvatarPresetId, string> = {
 
 const GLASS =
   'w-full max-w-[980px] rounded-xl border border-line bg-canvas/90 text-ink backdrop-blur-[10px]';
-
-/** Layout C floor plan from the reference design; purely decorative. */
-function FloorPlan(): React.JSX.Element {
-  const { canvas, line, ink, inkSoft, surface, muted, accent, success } = THEME_HEX;
-  const mono = 'Space Mono, monospace';
-  return (
-    <svg viewBox="0 0 260 146" className="h-auto w-full" aria-hidden="true">
-      <rect x="6" y="6" width="248" height="134" rx="8" fill={canvas} stroke={line} strokeWidth="1.5" />
-      <rect x="18" y="94" width="66" height="34" rx="4" fill={muted} stroke={ink} strokeWidth="1.2" />
-      <text x="51" y="114" textAnchor="middle" fontFamily={mono} fontSize="8" fill={ink}>LOBBY</text>
-      <circle cx="122" cy="108" r="21" fill={surface} stroke={success} strokeWidth="1.6" />
-      <circle cx="122" cy="108" r="6.5" fill={success} />
-      <rect x="160" y="94" width="82" height="34" rx="4" fill={muted} stroke={line} strokeWidth="1.2" />
-      <text x="201" y="114" textAnchor="middle" fontFamily={mono} fontSize="8" fill={inkSoft}>LOUNGE</text>
-      <rect x="18" y="18" width="96" height="62" rx="4" fill={ink} />
-      <rect x="56" y="38" width="20" height="17" rx="2" fill={accent} />
-      <text x="66" y="70" textAnchor="middle" fontFamily={mono} fontSize="7.5" fill={canvas}>HALL UTAMA</text>
-      <polygon points="154,20 184,20 198,35 198,62 184,78 154,78 140,62 140,35" fill={surface} stroke={ink} strokeWidth="1.2" />
-      <text x="169" y="52" textAnchor="middle" fontFamily={mono} fontSize="7.5" fill={ink}>OKTAGON</text>
-      <circle cx="224" cy="49" r="17" fill={muted} stroke={ink} strokeWidth="1.2" />
-    </svg>
-  );
-}
 
 export function OnboardingStageCards({
   stage,
@@ -147,11 +124,10 @@ export function OnboardingStageCards({
           </ul>
         </div>
         <div className="space-y-2.5 rounded-[10px] border border-line bg-surface p-3.5 lg:col-span-5">
-          <div className="flex items-center justify-between font-mono text-[10px]">
-            <span className="font-bold">Layout C · Denah Museum</span>
-            <span className="text-ink-soft">42m × 42m</span>
+          <div className="font-mono text-[10px]">
+            <span className="font-bold">Denah Museum</span>
           </div>
-          <FloorPlan />
+          <MuseumFloorPlan />
           <div className="flex justify-end">
             <button
               type="button"
