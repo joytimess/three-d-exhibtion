@@ -303,8 +303,13 @@ describe('Phase 4 — VR Gaze Target Parser & 3D World Mode Isolation', () => {
       expect(nonVrControlsSpy).toHaveBeenLastCalledWith(
         expect.objectContaining({ enabled: false })
       );
+      // SofaInteraction has no DOM listeners and no enabled prop any more (plan-02
+      // Task 9): picks only fire through NonVrControls, which is disabled here.
       expect(sofaInteractionSpy).toHaveBeenLastCalledWith(
-        expect.objectContaining({ enabled: false })
+        expect.objectContaining({
+          seatPort: expect.any(Object),
+          onCameraTransition: expect.any(Function),
+        })
       );
 
       // Verify GazeReticle trigger routes VR actions (Waypoint teleport, RPM +, Quick Chat)

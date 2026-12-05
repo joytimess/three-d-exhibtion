@@ -32,7 +32,9 @@ import {
   type PlayerPosePayload,
 } from '@/lib/multiplayer/protocol';
 import { ExhibitionRealtimeClient } from '@/lib/multiplayer/realtimeClient';
+import type { AvatarState } from '@/lib/multiplayer/protocol';
 import { computeSitPose, computeStandPose } from '@/lib/three/sofa';
+import { createLocalSeatPort } from '@/lib/three/seatPort';
 import { AssetProbe } from '@/components/three/AssetProbe';
 import { BoothSlot } from '@/components/three/BoothSlot';
 import { GazeReticle } from '@/components/three/GazeReticle';
@@ -44,7 +46,10 @@ import {
 } from '@/components/three/NonVrControls';
 import { SceneLoader } from '@/components/three/SceneLoader';
 import { SceneDiagnostics } from '@/components/three/SceneDiagnostics';
-import { SofaInteraction } from '@/components/three/SofaInteraction';
+import {
+  SofaInteraction,
+  type CameraTransitionRequest,
+} from '@/components/three/SofaInteraction';
 import { VrStereoRenderer } from '@/components/three/VrStereoRenderer';
 import {
   VrWorldPanels,
@@ -55,6 +60,7 @@ import {
   useExhibitionStore,
   type CameraPose,
 } from '@/stores/exhibitionStore';
+import { useLocomotionStore } from '@/stores/locomotionStore';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { selectBadBoothIds, usePreTourStore } from '@/stores/preTourStore';
 import { computeExhibitionAlerts } from '@/lib/exhibition/alerts';
@@ -71,6 +77,7 @@ import { HintToast } from './HintToast';
 import { Inspect3DModal } from './Inspect3DModal';
 import { InspectDevicesScreen } from './InspectDevicesScreen';
 import { LobbyDirectoryBoard } from './LobbyDirectoryBoard';
+import { NoticeToast } from './NoticeToast';
 import { PosterInspectModal } from './PosterInspectModal';
 import { PreTourLoader } from './PreTourLoader';
 import { ReadinessPill } from './ReadinessPill';
@@ -417,59 +424,48 @@ export function ExhibitionExperience({
     }
   }, []);
 
-  const handleSit = useCallback(
-    (
-      seatId: string,
-      pose: { position: [number, number, number]; yaw: number }
-    ) => {
-      seatedYawRef.current = pose.yaw;
+  // Presence for seat changes: realtime when connected, otherwise the local store.
+  const publishLocalPresence = useCallback(
+    (state: AvatarState, seatId: string | null) => {
       const client = realtimeClientRef.current;
       if (client) {
-        client.updatePresenceState('sitting', seatId);
+        client.updatePresenceState(state, seatId);
       } else {
-        useMultiplayerStore.getState().setLocalState('sitting', seatId);
+        useMultiplayerStore.getState().setLocalState(state, seatId);
       }
+    },
+    []
+  );
+
+  const seatPort = useMemo(
+    () => createLocalSeatPort(publishLocalPresence),
+    [publishLocalPresence]
+  );
+
+  const handleSeatCameraTransition = useCallback(
+    (req: CameraTransitionRequest) => {
       forcedTargetTokenRef.current += 1;
       setForcedCameraTarget({
-        position: pose.position,
-        yaw: pose.yaw,
+        position: req.position,
+        yaw: req.yaw,
+        durationS: req.durationS,
         token: forcedTargetTokenRef.current,
       });
     },
     []
   );
 
-  const handleStandFromFloor = useCallback(() => {
-    const client = realtimeClientRef.current;
-    if (client) {
-      client.updatePresenceState('idle', null);
-    } else {
-      useMultiplayerStore.getState().setLocalState('idle', null);
+  // Stand up from a locomotion seat (the seat flow releases it and steps out),
+  // or from a VR-only seat, where only presence needs to change.
+  const requestStandUp = useCallback(() => {
+    if (useLocomotionStore.getState().mode === 'SITTING') {
+      useLocomotionStore.getState().dispatch({ type: 'STAND_UP' });
+      return;
     }
-  }, []);
-
-  const handleStandUpButton = useCallback(() => {
-    const currentPos = livePoseRef.current.position;
-    const walkBounds = useExhibitionStore.getState().walkBounds;
-    const standPose = computeStandPose(
-      currentPos,
-      seatedYawRef.current,
-      walkBounds
-    );
-
-    const client = realtimeClientRef.current;
-    if (client) {
-      client.updatePresenceState('idle', null);
-    } else {
-      useMultiplayerStore.getState().setLocalState('idle', null);
+    if (useMultiplayerStore.getState().localPlayer?.state === 'sitting') {
+      publishLocalPresence('idle', null);
     }
-
-    forcedTargetTokenRef.current += 1;
-    setForcedCameraTarget({
-      position: standPose.position,
-      token: forcedTargetTokenRef.current,
-    });
-  }, []);
+  }, [publishLocalPresence]);
 
   const handleVrStandUp = useCallback(() => {
     const currentPos = livePoseRef.current.position;
@@ -480,16 +476,10 @@ export function ExhibitionExperience({
       walkBounds
     );
 
-    const client = realtimeClientRef.current;
-    if (client) {
-      client.updatePresenceState('idle', null);
-    } else {
-      useMultiplayerStore.getState().setLocalState('idle', null);
-    }
-
+    requestStandUp();
     useVrStore.getState().closeVrPanels();
     useVrStore.getState().requestVrTeleport(standPose.position);
-  }, []);
+  }, [requestStandUp]);
 
   const handleSendChat = useCallback((rawText: string): boolean => {
     const client = realtimeClientRef.current;
@@ -533,9 +523,7 @@ export function ExhibitionExperience({
       switch (action.type) {
         case 'waypoint': {
           object.getWorldPosition(scratchGazePos);
-          if (useMultiplayerStore.getState().localPlayer?.state === 'sitting') {
-            handleStandFromFloor();
-          }
+          requestStandUp();
           vrStore.closeVrPanels();
           vrStore.requestVrTeleport([
             scratchGazePos.x,
@@ -619,7 +607,7 @@ export function ExhibitionExperience({
         }
       }
     },
-    [handleStandFromFloor, handleVrQuickChat, handleVrStandUp]
+    [requestStandUp, handleVrQuickChat, handleVrStandUp]
   );
 
   const snapshotPose = useCallback((): CameraPose => {
@@ -641,9 +629,7 @@ export function ExhibitionExperience({
         return;
       }
 
-      if (useMultiplayerStore.getState().localPlayer?.state === 'sitting') {
-        handleStandFromFloor();
-      }
+      requestStandUp();
 
       const anchor = useExhibitionStore
         .getState()
@@ -667,7 +653,7 @@ export function ExhibitionExperience({
       });
       setIsDirectoryOpen(false);
     },
-    [handleStandFromFloor]
+    [requestStandUp]
   );
 
   const handleSelectPoster = useCallback(
@@ -783,9 +769,8 @@ export function ExhibitionExperience({
           segmentCount={segmentCount}
         />
         <SofaInteraction
-          enabled={isTourReady && !isVrMode && activeModal === 'none'}
-          onSit={handleSit}
-          onStand={handleStandFromFloor}
+          seatPort={seatPort}
+          onCameraTransition={handleSeatCameraTransition}
         />
         <NonVrControls
           enabled={isTourReady && !isVrMode && activeModal === 'none'}
@@ -871,9 +856,11 @@ export function ExhibitionExperience({
           {activeModal === 'none' && (
             <ChatHud2D
               onSendChat={handleSendChat}
-              onStandUp={handleStandUpButton}
+              onStandUp={requestStandUp}
             />
           )}
+
+          <NoticeToast />
 
           <PosterInspectModal />
           <Inspect3DModal />

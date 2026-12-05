@@ -87,12 +87,15 @@ vi.mock('@react-three/drei', () => ({
 }));
 
 const nonVrControlsPropsSpy = vi.fn();
+// Captures SofaInteraction's onCameraTransition (plan-02 Task 9): the seat flow
+// hands the camera a transition, and the presence is set by the seat port.
 const sofaInteractionOnSitSpy = {
   current: null as
-    | ((
-        seatId: string,
-        pose: { position: [number, number, number]; yaw: number }
-      ) => void)
+    | ((req: {
+        position: [number, number, number];
+        yaw?: number;
+        durationS: number;
+      }) => void)
     | null,
 };
 
@@ -119,12 +122,13 @@ vi.mock('@/components/three/NonVrControls', () => ({
 
 vi.mock('@/components/three/SofaInteraction', () => ({
   SofaInteraction: (props: {
-    onSit: (
-      seatId: string,
-      pose: { position: [number, number, number]; yaw: number }
-    ) => void;
+    onCameraTransition: (req: {
+      position: [number, number, number];
+      yaw?: number;
+      durationS: number;
+    }) => void;
   }) => {
-    sofaInteractionOnSitSpy.current = props.onSit;
+    sofaInteractionOnSitSpy.current = props.onCameraTransition;
     return React.createElement('div', { 'data-testid': 'sofa-interaction' });
   },
 }));
@@ -353,11 +357,14 @@ describe('Phase 4 Code Review Regression Fixes (RED -> GREEN)', () => {
       })
     );
 
-    // Simulate sitting on Seat_01 in Non-VR
+    // Simulate sitting on Seat_01 in Non-VR: the seat port publishes 'sitting'
+    // when the seat is granted, then the camera transition is handed over.
     act(() => {
-      sofaInteractionOnSitSpy.current?.('Seat_01', {
+      useMultiplayerStore.getState().setLocalState('sitting', 'Seat_01');
+      sofaInteractionOnSitSpy.current?.({
         position: [0, 1.18, -6],
         yaw: 0,
+        durationS: 0.35,
       });
     });
     expect(useMultiplayerStore.getState().localPlayer?.state).toBe('sitting');

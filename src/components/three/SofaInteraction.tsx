@@ -1,19 +1,177 @@
 'use client';
 
-/**
- * Temporary stub (plan-02 Task 4). The old DOM-listener seat picker depended
- * on resolveSeatClickHit, which was removed. Plan-02 Task 9 rewrites this as
- * the seat-flow controller driven by useLocomotionStore.
- */
-export interface SofaInteractionProps {
-  enabled?: boolean;
-  onSit: (
-    seatId: string,
-    pose: { position: [number, number, number]; yaw: number }
-  ) => void;
-  onStand: () => void;
+import { useEffect, useRef } from 'react';
+import { useExhibitionStore } from '@/stores/exhibitionStore';
+import {
+  type LocomotionStore,
+  useLocomotionStore,
+} from '@/stores/locomotionStore';
+import { useNoticeStore } from '@/stores/noticeStore';
+import type { SeatNodeId } from '@/lib/three/layoutCContract';
+import {
+  SIT_TRANSITION_S,
+  computeSeatApproachPoint,
+  computeSeatStandPose,
+  computeSitCameraPose,
+} from '@/lib/three/seatFlow';
+import type { SeatPort } from '@/lib/three/seatPort';
+
+export interface CameraTransitionRequest {
+  position: [number, number, number];
+  /** Omitted when the visitor walked off the seat; they keep the heading they had. */
+  yaw?: number;
+  durationS: number;
 }
 
-export function SofaInteraction(_props: SofaInteractionProps): null {
-  return null;
+export interface SofaInteractionProps {
+  seatPort: SeatPort;
+  onCameraTransition: (req: CameraTransitionRequest) => void;
+}
+
+const OCCUPIED_TEXT = 'Kursi sudah ditempati pengunjung lain';
+const DENIED_TEXT = 'Kursi baru saja ditempati pengunjung lain';
+
+const SEAT_PICK_Y_M = 0.45;
+const SEAT_PICK_RADIUS_M = 0.42;
+const SEAT_PICK_HEIGHT_M = 0.9;
+
+/**
+ * Seat flow Option A (plan-02 Task 9). A tap on a pick volume approaches the
+ * seat; arrival requests it from the port; a grant sits the visitor down; a
+ * stand-up releases it. There are no DOM listeners here: NonVrControls raycasts
+ * and calls requestSeatIntent.
+ */
+export function SofaInteraction({
+  seatPort,
+  onCameraTransition,
+}: SofaInteractionProps) {
+  const registry = useExhibitionStore((s) => s.layoutRegistry);
+  const seatIntent = useLocomotionStore((s) => s.seatIntent);
+
+  const portRef = useRef(seatPort);
+  portRef.current = seatPort;
+  const transitionRef = useRef(onCameraTransition);
+  transitionRef.current = onCameraTransition;
+  const requestTokenRef = useRef(0);
+
+  // A tap on a seat: refuse if occupied, otherwise stand up from any other seat and approach.
+  useEffect(() => {
+    if (!seatIntent) return;
+    const seat = useExhibitionStore.getState().layoutRegistry?.seats[
+      seatIntent.seatId
+    ];
+    if (!seat) return;
+
+    if (portRef.current.isOccupiedByOther(seat.id)) {
+      useNoticeStore.getState().showNotice(OCCUPIED_TEXT);
+      return;
+    }
+
+    const loc = useLocomotionStore.getState();
+    if (loc.mode === 'SITTING' && loc.seatId === seat.id) return;
+    if (loc.mode === 'SITTING') {
+      // The subscription below releases the old seat before this dispatch runs.
+      loc.dispatch({ type: 'STAND_UP' });
+    }
+
+    const approach = computeSeatApproachPoint(seat);
+    useLocomotionStore.getState().dispatch({
+      type: 'SEAT_APPROACH',
+      seatId: seat.id,
+      x: approach.x,
+      z: approach.z,
+    });
+  }, [seatIntent]);
+
+  // Mode transitions drive the port: request on arrival; release and stand on leaving a seat.
+  useEffect(() => {
+    const beginRequest = (seatId: SeatNodeId) => {
+      const token = ++requestTokenRef.current;
+      void portRef.current.request(seatId).then((outcome) => {
+        const now = useLocomotionStore.getState();
+        const isCurrent = token === requestTokenRef.current;
+        const stillPending =
+          isCurrent && now.mode === 'SEAT_PENDING' && now.seatId === seatId;
+
+        if (outcome === 'SEAT_GRANTED') {
+          if (!stillPending) {
+            portRef.current.release(seatId);
+            return;
+          }
+          now.dispatch({ type: 'SEAT_GRANTED', seatId });
+          const seat = useExhibitionStore.getState().layoutRegistry?.seats[seatId];
+          if (seat) {
+            transitionRef.current({
+              ...computeSitCameraPose(seat),
+              durationS: SIT_TRANSITION_S,
+            });
+          }
+          return;
+        }
+
+        if (stillPending) {
+          now.dispatch({ type: 'SEAT_DENIED' });
+          useNoticeStore.getState().showNotice(DENIED_TEXT);
+        }
+      });
+    };
+
+    const endSeat = (
+      seatId: SeatNodeId,
+      cause: LocomotionStore['lastEventType']
+    ) => {
+      portRef.current.release(seatId);
+      const seat = useExhibitionStore.getState().layoutRegistry?.seats[seatId];
+      if (!seat) return;
+      const pose = computeSeatStandPose(
+        seat,
+        useExhibitionStore.getState().walkBounds
+      );
+      transitionRef.current({
+        position: pose.position,
+        yaw: cause === 'MANUAL_INPUT' ? undefined : pose.yaw,
+        durationS: SIT_TRANSITION_S,
+      });
+    };
+
+    const unsubscribe = useLocomotionStore.subscribe((state, prev) => {
+      if (
+        state.mode === 'SEAT_PENDING' &&
+        prev.mode !== 'SEAT_PENDING' &&
+        state.seatId
+      ) {
+        beginRequest(state.seatId);
+      }
+      if (prev.mode === 'SITTING' && state.mode !== 'SITTING' && prev.seatId) {
+        endSeat(prev.seatId, state.lastEventType);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  const seats = registry ? Object.values(registry.seats) : [];
+
+  return (
+    <group name="Seat_Picks">
+      {seats.map((seat) => (
+        <mesh
+          key={seat.id}
+          name={`SeatPick_${seat.id}`}
+          position={[seat.position[0], SEAT_PICK_Y_M, seat.position[2]]}
+          userData={{ interactable: 'seat', seatId: seat.id, gazeTargetId: seat.id }}
+        >
+          <cylinderGeometry
+            args={[SEAT_PICK_RADIUS_M, SEAT_PICK_RADIUS_M, SEAT_PICK_HEIGHT_M, 12]}
+          />
+          {/* Same invisible-but-raycastable material as makeInvisibleRaycastable (plan-01 Task 3). */}
+          <meshBasicMaterial
+            transparent
+            opacity={0}
+            depthWrite={false}
+            colorWrite={false}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
 }
