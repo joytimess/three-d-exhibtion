@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { LAYOUT_C_SPAWN } from '@/lib/constants/exhibition';
-import { THEME_HEX } from '@/lib/constants/theme';
+import { applyHybridToneMapping } from '@/lib/three/lightingConfig';
 import { isWebGL2Supported } from '@/lib/vr/deviceCheck';
+import { HybridLighting } from './HybridLighting';
 
 export { isWebGL2Supported };
 
@@ -52,6 +53,7 @@ export default function SceneCanvas({
       <Canvas
         dpr={[1, 2]}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
+        onCreated={({ gl }) => applyHybridToneMapping(gl)}
         camera={{
           fov: 70,
           near: 0.1,
@@ -63,9 +65,7 @@ export default function SceneCanvas({
           ],
         }}
       >
-        <color attach="background" args={[THEME_HEX.muted]} />
-        <ambientLight intensity={0.75} />
-        <hemisphereLight args={[THEME_HEX.canvas, THEME_HEX.line, 0.65]} />
+        <HybridLighting />
         {children}
       </Canvas>
     </div>
