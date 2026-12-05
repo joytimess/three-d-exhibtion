@@ -66,16 +66,11 @@ export function createAvatarRig(
       return;
     }
 
+    nextAction.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
     if (currentAction && currentAction !== nextAction) {
-      currentAction.fadeOut(AVATAR_CROSSFADE_S);
+      // warp=true matches the playback speed of the two clips during the blend.
+      nextAction.crossFadeFrom(currentAction, AVATAR_CROSSFADE_S, true);
     }
-
-    nextAction
-      .reset()
-      .setEffectiveTimeScale(1)
-      .setEffectiveWeight(1)
-      .fadeIn(AVATAR_CROSSFADE_S)
-      .play();
 
     currentAction = nextAction;
     currentClipName = desiredName;

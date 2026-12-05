@@ -11,7 +11,7 @@ export interface AvatarTransform {
 export type AvatarClipName = 'Idle' | 'Walk' | 'Sitting';
 
 export const AVATAR_LERP_SPEED = 10 as const;
-export const AVATAR_CROSSFADE_S = 0.2 as const;
+export const AVATAR_CROSSFADE_S = 0.25 as const;
 
 const TWO_PI = Math.PI * 2;
 
