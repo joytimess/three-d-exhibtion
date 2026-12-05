@@ -11,6 +11,7 @@ import {
   computeFrontOfBoothPose,
   resolveDeepLinkSpawnPose,
 } from '@/lib/exhibition/directory';
+import { mapBoothsToSlots } from '@/lib/exhibition/slotMapping';
 import {
   buildPreTourManifest,
   buildWorkPreTourItems,
@@ -197,6 +198,15 @@ export function ExhibitionExperience({
   const exitToSelect = useVrStore((s) => s.exitToSelect);
 
   const booths = useExhibitionStore((s) => s.booths);
+  const slotMapping = useMemo(() => mapBoothsToSlots(booths), [booths]);
+  useEffect(() => {
+    if (slotMapping.overflowIds.length > 0) {
+      console.warn(
+        '[exhibition] published booths without a slot:',
+        slotMapping.overflowIds
+      );
+    }
+  }, [slotMapping]);
   const segmentCount = useExhibitionStore((s) => s.segmentCount);
   const cameraSegment = useExhibitionStore((s) => s.cameraSegment);
   const slotAnchors = useExhibitionStore((s) => s.slotAnchors);
@@ -238,6 +248,30 @@ export function ExhibitionExperience({
   useEffect(() => {
     setBooths(initialBooths);
   }, [initialBooths, setBooths]);
+
+  // Server rendered no booths: fetch the public published list once.
+  const hasInitialBooths = initialBooths.length > 0;
+  useEffect(() => {
+    if (hasInitialBooths) return;
+    let cancelled = false;
+    fetch('/api/booths', { cache: 'no-store' })
+      .then((res) =>
+        res.ok
+          ? (res.json() as Promise<{ booths?: BoothWithCategory[] }>)
+          : null
+      )
+      .then((body) => {
+        if (!cancelled && body && Array.isArray(body.booths)) {
+          setBooths(body.booths);
+        }
+      })
+      .catch(() => {
+        // Keep the empty list; the page works without booths.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasInitialBooths, setBooths]);
 
   // Close any open 2D modal/directory when switching into VR mode so no 2D state lingers
   useEffect(() => {
@@ -778,8 +812,10 @@ export function ExhibitionExperience({
       setBoothZones((prev) => {
         let changed = false;
         const next: Record<string, DistanceLoadZone> = {};
-        for (const booth of booths) {
-          const anchor = anchorBySlot.get(booth.slot_index);
+        for (let slotIndex = 0; slotIndex < slotMapping.slots.length; slotIndex += 1) {
+          const booth = slotMapping.slots[slotIndex];
+          if (!booth) continue;
+          const anchor = anchorBySlot.get(slotIndex);
           const zone: DistanceLoadZone = anchor
             ? getBoothLoadZoneByDistance(distanceXZ(camPos, anchor.position))
             : 'unloaded';
@@ -795,7 +831,7 @@ export function ExhibitionExperience({
     evaluateZones();
     const intervalId = setInterval(evaluateZones, 250);
     return () => clearInterval(intervalId);
-  }, [isInGallery, booths, anchorBySlot]);
+  }, [isInGallery, slotMapping, anchorBySlot]);
 
   const handlePreTourRetry = useCallback(() => {
     usePreTourStore.getState().retry();
@@ -828,17 +864,19 @@ export function ExhibitionExperience({
         <Suspense fallback={null}>
           <LayoutCArchitecture />
         </Suspense>
-        {booths.map((booth) => (
-          <BoothSlot
-            key={booth.id}
-            booth={booth}
-            anchor={anchorBySlot.get(booth.slot_index)}
-            zone={boothZones[booth.id] ?? 'unloaded'}
-            cameraSegment={cameraSegment}
-            onSelectPoster={handleSelectPoster}
-            onSelectModel={handleSelectModel}
-          />
-        ))}
+        {slotMapping.slots.map((booth, slotIndex) =>
+          booth ? (
+            <BoothSlot
+              key={booth.id}
+              booth={booth}
+              anchor={anchorBySlot.get(slotIndex)}
+              zone={boothZones[booth.id] ?? 'unloaded'}
+              cameraSegment={cameraSegment}
+              onSelectPoster={handleSelectPoster}
+              onSelectModel={handleSelectModel}
+            />
+          ) : null
+        )}
         <RemoteAvatarsLayer />
         <FootprintMarker />
         {onlineSeat && (
