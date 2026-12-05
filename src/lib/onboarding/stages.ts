@@ -3,6 +3,8 @@ export type OnboardingMode = 'non-vr' | 'vr';
 
 export const STAGE_BOUNDS = [0, 0.24, 0.5, 0.76, 1] as const;
 export const MODE_LOCK_PROGRESS = 0.76;
+/** Scroll ratios the rail / CTA buttons jump to; each sits inside its stage band. */
+export const STAGE_SCROLL_TARGETS = [0, 0.37, 0.63, 0.95] as const;
 export const CAMERA_START_Z = 6;
 export const CAMERA_END_Z = -14;
 const STAGE_FADE = 0.04;
@@ -72,7 +74,7 @@ interface ZoomWindow {
  * leaves, so a locked visitor never sees stage 03 leak in.
  */
 const ZOOM_WINDOWS: Record<OnboardingStage, ZoomWindow> = {
-  0: { fadeInStart: -1, peakStart: 0, peakEnd: 0.06, fadeOutEnd: 0.2 },
+  0: { fadeInStart: -1, peakStart: 0, peakEnd: 0.02, fadeOutEnd: 0.12 },
   1: { fadeInStart: 0.2, peakStart: 0.3, peakEnd: 0.42, fadeOutEnd: 0.52 },
   2: { fadeInStart: 0.42, peakStart: 0.52, peakEnd: MODE_LOCK_PROGRESS, fadeOutEnd: 0.86 },
   3: { fadeInStart: MODE_LOCK_PROGRESS, peakStart: 0.86, peakEnd: 2, fadeOutEnd: 3 },
