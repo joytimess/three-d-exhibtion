@@ -296,20 +296,12 @@ export function InspectDevicesScreen({
                   }`}
                 >
                   <span
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-ink/20"
-                    style={{ backgroundColor: preset.bodyColor }}
-                  >
-                    <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: preset.accentColor }}
-                    />
-                  </span>
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-ink/25"
+                    style={{ backgroundColor: preset.swatch }}
+                  />
                   <span className="min-w-0">
                     <span className="block truncate text-xs font-semibold">
                       {preset.label}
-                    </span>
-                    <span className="block text-[10px] capitalize text-ink-soft">
-                      {preset.headShape}
                     </span>
                   </span>
                 </button>

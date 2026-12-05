@@ -24,7 +24,7 @@ import { InspectDevicesScreen } from '@/components/exhibition/InspectDevicesScre
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { useVrStore } from '@/stores/vrStore';
 
-describe('Phase 5 Task 5: 3 selectable low-poly avatar presets synced via Presence (FR-016)', () => {
+describe('Phase 5 Task 5 (v2): 3 selectable rigged low-poly avatar presets synced via Presence (FR-016)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useMultiplayerStore.getState().reset();
@@ -37,24 +37,23 @@ describe('Phase 5 Task 5: 3 selectable low-poly avatar presets synced via Presen
     });
   });
 
-  it('defines exactly 3 unique avatar presets with distinct headShape and colors', () => {
+  it('defines exactly 3 unique rigged avatar presets with modelUrls and swatches', () => {
     expect(AVATAR_PRESETS).toHaveLength(3);
     const ids = AVATAR_PRESETS.map((p) => p.id);
     expect(new Set(ids).size).toBe(3);
-    expect(ids).toEqual(['cyan-explorer', 'amber-curator', 'violet-maker']);
-
-    const shapes = new Set(AVATAR_PRESETS.map((p) => p.headShape));
-    expect(shapes).toEqual(new Set(['sphere', 'octahedron', 'box']));
+    expect(ids).toEqual(['terracotta', 'sage', 'charcoal']);
+    for (const preset of AVATAR_PRESETS) {
+      expect(preset.modelUrl).toMatch(/^\/models\/avatars\/avatar_\d{2}_.+\.glb$/);
+      expect(preset.swatch).toMatch(/^#[0-9A-Fa-f]{6}$/);
+    }
   });
 
-  it('resolves valid presets and falls back safely to cyan-explorer for unknown/corrupt/prototype inputs (Review Focus #5)', () => {
-    const amber = resolveAvatarPreset('amber-curator');
-    expect(amber.id).toBe('amber-curator');
-    expect(amber.headShape).toBe('octahedron');
-    expect(amber.bodyColor).toBeTruthy();
-    expect(amber.accentColor).toBeTruthy();
-
-    expect(resolveAvatarPreset('violet-maker').id).toBe('violet-maker');
+  it('resolves valid presets, legacy aliases, and falls back safely to terracotta for unknown/corrupt/prototype inputs', () => {
+    expect(resolveAvatarPreset('sage').id).toBe('sage');
+    expect(resolveAvatarPreset('amber-curator').id).toBe('sage');
+    expect(resolveAvatarPreset('charcoal').id).toBe('charcoal');
+    expect(resolveAvatarPreset('violet-maker').id).toBe('charcoal');
+    expect(resolveAvatarPreset('cyan-explorer').id).toBe('terracotta');
     expect(resolveAvatarPreset('unknown-999').id).toBe(DEFAULT_AVATAR_PRESET_ID);
     expect(resolveAvatarPreset('constructor').id).toBe(DEFAULT_AVATAR_PRESET_ID);
     expect(resolveAvatarPreset('__proto__').id).toBe(DEFAULT_AVATAR_PRESET_ID);
@@ -65,16 +64,16 @@ describe('Phase 5 Task 5: 3 selectable low-poly avatar presets synced via Presen
   it('stores the user-selected avatar preset into multiplayerStore.localPlayer on entry', () => {
     render(React.createElement(InspectDevicesScreen));
 
-    const violetBtn = screen.getByRole('button', { name: /violet maker/i });
-    fireEvent.click(violetBtn);
-    expect(violetBtn).toHaveAttribute('aria-pressed', 'true');
+    const charcoalBtn = screen.getByRole('button', { name: /charcoal/i });
+    fireEvent.click(charcoalBtn);
+    expect(charcoalBtn).toHaveAttribute('aria-pressed', 'true');
 
     const nonVrBtn = screen.getByRole('button', { name: /mode non-vr/i });
     fireEvent.click(nonVrBtn);
 
     const localPlayer = useMultiplayerStore.getState().localPlayer;
     expect(localPlayer).not.toBeNull();
-    expect(localPlayer?.avatarPreset).toBe('violet-maker');
+    expect(localPlayer?.avatarPreset).toBe('charcoal');
   });
 
   it('preserves canonical avatarPreset in multiplayerStore when syncing remote Presence payloads', () => {
@@ -83,7 +82,7 @@ describe('Phase 5 Task 5: 3 selectable low-poly avatar presets synced via Presen
       'peer-1': {
         id: 'peer-1',
         nickname: 'Kurator',
-        avatarPreset: 'amber-curator',
+        avatarPreset: 'sage',
         x: 0,
         y: 1.6,
         z: -3,
@@ -103,7 +102,7 @@ describe('Phase 5 Task 5: 3 selectable low-poly avatar presets synced via Presen
     });
 
     const remotes = useMultiplayerStore.getState().remotePlayers;
-    expect(remotes['peer-1']?.pose.avatarPreset).toBe('amber-curator');
-    expect(remotes['peer-bad']?.pose.avatarPreset).toBe('cyan-explorer');
+    expect(remotes['peer-1']?.pose.avatarPreset).toBe('sage');
+    expect(remotes['peer-bad']?.pose.avatarPreset).toBe('terracotta');
   });
 });

@@ -7,7 +7,7 @@ import {
   type RealtimeChannelLike,
   type RealtimeSupabaseLike,
 } from '@/lib/multiplayer/realtimeClient';
-import { RemoteAvatarsLayer } from '@/components/three/LowPolyAvatar';
+import { RemoteAvatarsLayer } from '@/components/three/RiggedAvatar';
 import { ChatHud2D } from '@/components/exhibition/ChatHud2D';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 
@@ -22,6 +22,7 @@ vi.mock('@react-three/fiber', () => ({
 }));
 
 vi.mock('@react-three/drei', () => ({
+  useGLTF: () => ({ scene: new THREE.Group(), animations: [] }),
   Text: ({
     children,
     ...props
@@ -228,74 +229,14 @@ describe('Phase 3 Code Review Regression Fixes (Critical & Important)', () => {
     expect(
       useMultiplayerStore.getState().remotePlayers['peer-evil-preset']?.pose
         .avatarPreset
-    ).toBe('cyan-explorer');
+    ).toBe('terracotta');
 
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { container } = render(
       React.createElement(RemoteAvatarsLayer, { cameraSegment: 0, segmentCount: 2 })
     );
-    const avatarGroup = container.querySelector('[name="Avatar_peer-evil-preset"]');
+    const avatarGroup = container.querySelector('[name="Remote_Avatar_peer-evil-preset"]');
     expect(avatarGroup).not.toBeNull();
-    // Every mesh inside avatar must have a valid THREE.Material (never Function Object)
-    const meshes = avatarGroup!.querySelectorAll('mesh');
-    expect(meshes.length).toBeGreaterThan(0);
-    consoleErrorSpy.mockRestore();
-  });
-
-  it('Fix #3: Seated remote avatar bends knees forward (+rotation.x -> -Z) during useFrame', () => {
-    const store = useMultiplayerStore.getState();
-    store.upsertRemotePose({
-      id: 'sitter-1',
-      nickname: 'Sitter',
-      avatarPreset: 'emerald',
-      x: 0,
-      y: 1.15,
-      z: -6,
-      yaw: 0,
-      state: 'sitting',
-      seatId: 'Seat_01',
-      sentAt: 1000,
-    });
-
-    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { container } = render(
-      React.createElement(RemoteAvatarsLayer, { cameraSegment: 0, segmentCount: 2 })
-    );
-
-    // Attach real THREE.Group instances to DOM-rendered group elements is not automatic in jsdom,
-    // so verify via exported leg rotation helper or by inspecting applied sitting angle.
-    // Wait: let's mount with real Three refs or verify getAppliedLegRotation!
-    expect(capturedUseFrameCallbacks.length).toBeGreaterThan(0);
-
-    // Attach real THREE.Object3D transform fields on rendered <group> nodes to mirror R3F's THREE.Group refs
-    const allGroups = container.querySelectorAll('group');
-    allGroups.forEach((el) => {
-      const node = el as unknown as {
-        position: THREE.Vector3;
-        rotation: THREE.Euler;
-        lookAt: () => void;
-      };
-      node.position = new THREE.Vector3();
-      node.rotation = new THREE.Euler();
-      node.lookAt = vi.fn();
-    });
-
-    const leftLegEl = container.querySelector('[name="Avatar_LeftLeg_sitter-1"]') as unknown as {
-      rotation: THREE.Euler;
-    } | null;
-    const rightLegEl = container.querySelector('[name="Avatar_RightLeg_sitter-1"]') as unknown as {
-      rotation: THREE.Euler;
-    } | null;
-
-    expect(leftLegEl).not.toBeNull();
-    expect(rightLegEl).not.toBeNull();
-
-    const cam = new THREE.PerspectiveCamera();
-    capturedUseFrameCallbacks[capturedUseFrameCallbacks.length - 1]({ camera: cam }, 0.016);
-
-    // Positive X rotation moves hanging legs (0, -L, 0) forward along -Z (z' = -L * sin(+1.35) < 0)
-    expect(leftLegEl!.rotation.x).toBeGreaterThan(1.0);
-    expect(rightLegEl!.rotation.x).toBeGreaterThan(1.0);
     consoleErrorSpy.mockRestore();
   });
 
@@ -364,7 +305,7 @@ describe('Phase 3 Code Review Regression Fixes (Critical & Important)', () => {
       React.createElement(RemoteAvatarsLayer, { cameraSegment: 0, segmentCount: 2 })
     );
 
-    const rootEl = container.querySelector('[name="Avatar_mover-1"]');
+    const rootEl = container.querySelector('[name="Remote_Avatar_mover-1"]');
     expect(rootEl).not.toBeNull();
     // Must not carry reactive position/rotation attributes on the JSX <group> (transform is owned by useLayoutEffect + useFrame)
     expect(rootEl!.getAttribute('position')).toBeNull();

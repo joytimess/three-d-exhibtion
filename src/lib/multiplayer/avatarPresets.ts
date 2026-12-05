@@ -1,55 +1,52 @@
-export type AvatarPresetId =
-  | 'cyan-explorer'
-  | 'amber-curator'
-  | 'violet-maker';
+import { AVATAR_MODEL_URLS } from '@/lib/constants/exhibition';
+import { THEME_HEX } from '@/lib/constants/theme';
 
-export type AvatarHeadShape = 'sphere' | 'octahedron' | 'box';
+export type AvatarPresetId = 'terracotta' | 'sage' | 'charcoal';
 
 export interface AvatarPresetSpec {
   id: AvatarPresetId;
-  label: string;
-  bodyColor: string;
-  accentColor: string;
-  headShape: AvatarHeadShape;
+  label: 'Terracotta' | 'Sage' | 'Charcoal';
+  modelUrl: string;
+  swatch: string;
 }
 
-export const DEFAULT_AVATAR_PRESET_ID: AvatarPresetId = 'cyan-explorer';
+export const DEFAULT_AVATAR_PRESET_ID: AvatarPresetId = 'terracotta';
 
 export const AVATAR_PRESETS: readonly AvatarPresetSpec[] = [
   {
-    id: 'cyan-explorer',
-    label: 'Cyan Explorer',
-    bodyColor: '#06b6d4',
-    accentColor: '#38bdf8',
-    headShape: 'sphere',
+    id: 'terracotta',
+    label: 'Terracotta',
+    modelUrl: AVATAR_MODEL_URLS.terracotta,
+    swatch: THEME_HEX.warning,
   },
   {
-    id: 'amber-curator',
-    label: 'Amber Curator',
-    bodyColor: '#f59e0b',
-    accentColor: '#fbbf24',
-    headShape: 'octahedron',
+    id: 'sage',
+    label: 'Sage',
+    modelUrl: AVATAR_MODEL_URLS.sage,
+    swatch: THEME_HEX.success,
   },
   {
-    id: 'violet-maker',
-    label: 'Violet Maker',
-    bodyColor: '#8b5cf6',
-    accentColor: '#a78bfa',
-    headShape: 'box',
+    id: 'charcoal',
+    label: 'Charcoal',
+    modelUrl: AVATAR_MODEL_URLS.charcoal,
+    swatch: THEME_HEX.inkSoft,
   },
 ] as const;
 
 const PRESET_BY_ID: Record<AvatarPresetId, AvatarPresetSpec> = {
-  'cyan-explorer': AVATAR_PRESETS[0],
-  'amber-curator': AVATAR_PRESETS[1],
-  'violet-maker': AVATAR_PRESETS[2],
+  terracotta: AVATAR_PRESETS[0],
+  sage: AVATAR_PRESETS[1],
+  charcoal: AVATAR_PRESETS[2],
 };
 
 const LEGACY_PRESET_ALIASES: Record<string, AvatarPresetId> = {
-  cyan: 'cyan-explorer',
-  amber: 'amber-curator',
-  emerald: 'violet-maker',
-  violet: 'violet-maker',
+  'cyan-explorer': 'terracotta',
+  cyan: 'terracotta',
+  'amber-curator': 'sage',
+  amber: 'sage',
+  'violet-maker': 'charcoal',
+  violet: 'charcoal',
+  emerald: 'charcoal',
 };
 
 export function resolveAvatarPreset(

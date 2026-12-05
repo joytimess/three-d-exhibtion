@@ -105,12 +105,7 @@ vi.mock('@/components/three/BoothSlot', () => ({
   BoothSlot: () => React.createElement('div', { 'data-testid': 'booth-slot' }),
 }));
 
-vi.mock('@/components/three/LowPolyAvatar', () => ({
-  AVATAR_PRESET_COLORS: {
-    cyan: '#38bdf8',
-    amber: '#f59e0b',
-    emerald: '#10b981',
-  },
+vi.mock('@/components/three/RiggedAvatar', () => ({
   RemoteAvatarsLayer: () =>
     React.createElement('div', { 'data-testid': 'remote-avatars' }),
 }));

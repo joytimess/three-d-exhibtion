@@ -38,7 +38,7 @@ import { AssetProbe } from '@/components/three/AssetProbe';
 import { BoothSlot } from '@/components/three/BoothSlot';
 import { GazeReticle } from '@/components/three/GazeReticle';
 import { LayoutCArchitecture } from '@/components/three/LayoutCArchitecture';
-import { RemoteAvatarsLayer } from '@/components/three/LowPolyAvatar';
+import { RemoteAvatarsLayer } from '@/components/three/RiggedAvatar';
 import {
   NonVrControls,
   type ForcedCameraTarget,
