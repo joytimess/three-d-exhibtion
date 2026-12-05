@@ -1,24 +1,29 @@
 import Link from 'next/link';
+import { CollectionShowcase } from '@/components/home/CollectionShowcase';
 import { HomeGate, ReplayOnboardingButton } from '@/components/home/HomeGate';
 import { MAX_EXHIBITION_SLOTS } from '@/lib/constants/exhibition';
+import { toShowcaseWork, type ShowcaseWork } from '@/lib/home/showcase';
 import { PRE_CINEMA_CATEGORIES } from '@/lib/constants/categories';
 import { fetchPublishedBooths } from '@/lib/supabase/booths';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-async function loadPublishedCount(): Promise<number> {
+async function loadPublishedWorks(): Promise<{ count: number; works: ShowcaseWork[] }> {
   try {
     const supabase = await createServerSupabaseClient();
     const booths = await fetchPublishedBooths(supabase);
-    return booths.length;
+    const works = booths
+      .map(toShowcaseWork)
+      .filter((work): work is ShowcaseWork => work !== null);
+    return { count: booths.length, works };
   } catch {
-    return 0;
+    return { count: 0, works: [] };
   }
 }
 
 export default async function HomePage() {
-  const publishedCount = await loadPublishedCount();
+  const { count: publishedCount, works } = await loadPublishedWorks();
   const stats: ReadonlyArray<{ value: number; label: string }> = [
     { value: publishedCount, label: 'Karya Tayang' },
     { value: PRE_CINEMA_CATEGORIES.length, label: 'Kategori' },
@@ -67,29 +72,7 @@ export default async function HomePage() {
           </p>
         </section>
 
-        <aside
-          aria-label="Kategori pameran"
-          className="flex flex-col justify-between rounded-2xl bg-ink p-8 text-canvas"
-        >
-          <p className="font-mono text-xs uppercase tracking-widest text-canvas/70">
-            Koleksi
-          </p>
-          <ol className="mt-6 flex flex-col gap-4">
-            {PRE_CINEMA_CATEGORIES.map((category, index) => (
-              <li
-                key={category.slug}
-                className="flex items-baseline gap-4 border-t border-accent pt-3"
-              >
-                <span className="font-mono text-xs text-accent">
-                  {String(index + 1).padStart(2, '0')}
-                </span>
-                <span className="font-display text-2xl font-bold uppercase tracking-tight">
-                  {category.name}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </aside>
+        <CollectionShowcase works={works} />
       </main>
     </HomeGate>
   );
