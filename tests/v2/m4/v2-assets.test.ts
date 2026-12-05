@@ -3,6 +3,7 @@ import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import {
   AVATAR_CLIPS,
+  HERO_MODEL_URL,
   AVATAR_MODEL_URLS,
   AVATAR_SEAT_HEIGHT_M,
   LAYOUT_C_SPAWN,
@@ -48,4 +49,14 @@ describe('M4.1 Layout C and rigged avatar GLB assets contract', () => {
       expect(info.animationNames).toEqual(expect.arrayContaining(['Idle', 'Walk', 'Sitting']));
     }
   );
+
+  it('verifies the Joseph Plateau hero bust glb (nodes, <= 3 MB)', () => {
+    expect(HERO_MODEL_URL).toBe('/models/hero/hero_joseph_plateau.glb');
+    const filePath = publicPath(HERO_MODEL_URL);
+    expect(statSync(filePath).size).toBeLessThanOrEqual(3 * 1024 * 1024);
+    const info = inspectGlb(readFileSync(filePath));
+    expect(info.nodeNames).toEqual(
+      expect.arrayContaining(['Hero_Joseph_Plateau', 'Joseph_Plateau_Bust', 'Joseph_Socle'])
+    );
+  });
 });

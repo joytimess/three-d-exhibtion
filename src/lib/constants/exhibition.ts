@@ -19,6 +19,8 @@ export const STORAGE_BUCKET = 'exhibition-assets' as const;
 export const MUSEUM_LAYOUT_URL =
   '/models/architecture/museum_layout_c.glb' as const;
 
+export const HERO_MODEL_URL = '/models/hero/hero_joseph_plateau.glb' as const;
+
 export const AVATAR_MODEL_URLS = {
   terracotta: '/models/avatars/avatar_01_terracotta.glb',
   sage: '/models/avatars/avatar_02_sage.glb',

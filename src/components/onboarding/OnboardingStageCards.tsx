@@ -6,7 +6,6 @@ import { THEME_HEX } from '@/lib/constants/theme';
 import {
   AVATAR_PRESETS,
   type AvatarPresetId,
-  type AvatarPresetSpec,
 } from '@/lib/multiplayer/avatarPresets';
 import type { OnboardingMode, OnboardingStage } from '@/lib/onboarding/stages';
 
@@ -60,47 +59,8 @@ const AVATAR_ROLE: Record<AvatarPresetId, string> = {
   charcoal: 'Sweater Charcoal + Tote · GLB',
 };
 
-const AVATAR_ART: Record<
-  AvatarPresetId,
-  { shirt: string; pants: string; accent: string }
-> = {
-  terracotta: { shirt: THEME_HEX.canvas, pants: THEME_HEX.inkSoft, accent: THEME_HEX.accent },
-  sage: { shirt: THEME_HEX.surface, pants: THEME_HEX.ink, accent: THEME_HEX.info },
-  charcoal: { shirt: THEME_HEX.muted, pants: THEME_HEX.ink, accent: THEME_HEX.warning },
-};
-
 const GLASS =
   'w-full max-w-[980px] rounded-xl border border-line bg-canvas/90 text-ink backdrop-blur-[10px]';
-
-function Chip({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <span className="inline-block rounded bg-accent px-2.5 py-1 font-mono text-[11px] font-bold uppercase text-ink">
-      {children}
-    </span>
-  );
-}
-
-function AvatarArt({
-  preset,
-  className,
-}: {
-  preset: AvatarPresetSpec;
-  className: string;
-}): React.JSX.Element {
-  const art = AVATAR_ART[preset.id];
-  const ink = THEME_HEX.ink;
-  return (
-    <svg viewBox="0 0 64 78" className={`${className} mx-auto`} aria-hidden="true">
-      <polygon points="32,8 41,13 40,25 32,28 24,25 23,13" fill={THEME_HEX.muted} stroke={ink} strokeWidth="1.5" />
-      <polygon points="23,13 32,7 41,13 39,17 25,17" fill={ink} />
-      <polygon points="18,30 46,30 49,53 15,53" fill={preset.swatch} stroke={ink} strokeWidth="1.5" />
-      <polygon points="28,30 36,30 34,51 30,51" fill={art.shirt} />
-      <polygon points="21,53 30,53 29,72 22,72" fill={art.pants} stroke={ink} strokeWidth="1.4" />
-      <polygon points="34,53 43,53 42,72 35,72" fill={art.pants} stroke={ink} strokeWidth="1.4" />
-      <circle cx="44" cy="45" r="3.5" fill={art.accent} stroke={ink} strokeWidth="1.2" />
-    </svg>
-  );
-}
 
 /** Layout C floor plan from the reference design; purely decorative. */
 function FloorPlan(): React.JSX.Element {
@@ -141,12 +101,6 @@ export function OnboardingStageCards({
   if (stage === 0) {
     return (
       <div data-testid={testId} className="max-w-2xl space-y-5 px-4 text-center">
-        <div className="inline-flex items-center gap-2 rounded-full border border-line bg-canvas px-3 py-1">
-          <span aria-hidden="true" className="h-2 w-2 rounded-full border border-ink/30 bg-accent" />
-          <span className="font-mono text-[11px] font-bold uppercase text-ink">
-            00 · Tirai pameran 3D
-          </span>
-        </div>
         <h2 className="font-display text-5xl font-extrabold uppercase leading-[0.9] tracking-tight text-canvas sm:text-7xl md:text-8xl">
           Buka tirai ruang pameran
         </h2>
@@ -175,7 +129,6 @@ export function OnboardingStageCards({
         className={`${GLASS} grid grid-cols-1 items-center gap-6 p-5 sm:p-8 lg:grid-cols-12`}
       >
         <div className="space-y-3.5 lg:col-span-7">
-          <Chip>01 · Sambutan pameran</Chip>
           <h2 className="font-display text-4xl font-extrabold uppercase leading-[0.94] sm:text-6xl">
             Museum Animasi Pra-Sinema
           </h2>
@@ -220,8 +173,7 @@ export function OnboardingStageCards({
       <div data-testid={testId} className={`${GLASS} space-y-5 p-5 sm:p-8`}>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <Chip>02 · Cara berkeliling</Chip>
-            <h2 className="mt-2 font-display text-4xl font-extrabold uppercase leading-[0.95] sm:text-5xl">
+            <h2 className="font-display text-4xl font-extrabold uppercase leading-[0.95] sm:text-5xl">
               Dua mode jelajah, satu galeri
             </h2>
           </div>
@@ -311,20 +263,18 @@ export function OnboardingStageCards({
   }
 
   return (
-    <div data-testid={testId} className={`${GLASS} space-y-5 p-5 sm:p-8`}>
+    <div data-testid={testId} className={`${GLASS} max-w-[760px] space-y-4 p-4 sm:p-6`}>
       <div>
-        <Chip>03 · Karakter &amp; mulai tur</Chip>
-        <h2 className="mt-2 font-display text-4xl font-extrabold uppercase leading-[0.95] sm:text-5xl">
+        <h2 className="font-display text-3xl font-extrabold uppercase leading-[0.95] sm:text-5xl">
           Pilih karaktermu &amp; masuk ruang 3D
         </h2>
         <p className="mt-1 text-xs text-ink-soft sm:text-sm">
-          Seluruh pengunjung hadir sebagai karakter <em>low-poly rigged</em>{' '}
-          (<em>Idle, Walk, Sitting</em>). Klik tombol di bawah untuk memulai
-          persiapan aset galeri.
+          Karakter <em>low-poly rigged</em> yang kamu pilih akan berdiri di
+          galeri di bawah dan menemani tur pamer.
         </p>
       </div>
 
-      <div role="radiogroup" aria-label="Pilih karakter" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div role="radiogroup" aria-label="Pilih karakter" className="grid grid-cols-3 gap-2 sm:gap-3">
         {AVATAR_PRESETS.map((preset) => {
           const checked = avatarPreset === preset.id;
           return (
@@ -335,28 +285,28 @@ export function OnboardingStageCards({
               aria-checked={checked}
               aria-label={preset.label}
               onClick={() => onSelectAvatar(preset.id)}
-              className={`flex items-center gap-3.5 rounded-xl border-[1.5px] p-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info sm:flex-col sm:gap-2 sm:text-center ${
+              className={`flex flex-col items-center gap-1 rounded-xl border-[1.5px] px-2 py-2.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info sm:py-3 ${
                 checked ? 'border-ink bg-surface' : 'border-line bg-muted hover:border-ink'
               }`}
             >
-              <span className="shrink-0">
-                <AvatarArt preset={preset} className="h-14 w-12 sm:h-16 sm:w-14" />
-              </span>
-              <span className="flex-1 sm:flex-none">
-                <span className="flex items-center gap-2 sm:justify-center">
-                  <span className="font-display text-2xl font-extrabold uppercase leading-none">
-                    {preset.label}
-                  </span>
-                  {checked && (
-                    <span className="rounded bg-accent px-1.5 py-0.5 font-mono text-[10px] font-bold">
-                      DIPILIH
-                    </span>
-                  )}
-                </span>
-                <span className="mt-1 block font-mono text-[10px] text-ink-soft">
-                  {AVATAR_ROLE[preset.id]}
+              <span className="flex items-center gap-1.5 sm:gap-2">
+                <span
+                  aria-hidden="true"
+                  className="h-3 w-3.5 rounded-full border border-ink/25"
+                  style={{ backgroundColor: preset.swatch }}
+                />
+                <span className="font-display text-lg font-extrabold uppercase leading-none sm:text-2xl">
+                  {preset.label}
                 </span>
               </span>
+              <span className="hidden font-mono text-[10px] text-ink-soft sm:block">
+                {AVATAR_ROLE[preset.id]}
+              </span>
+              {checked && (
+                <span className="rounded bg-accent px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                  DIPILIH
+                </span>
+              )}
             </button>
           );
         })}

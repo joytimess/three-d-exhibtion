@@ -99,8 +99,8 @@ describe('M5.1 Onboarding persistence and scroll stage math', () => {
     expect(curtainOpenAmount(0.8)).toBe(1);
 
     const samples = [0, 0.2, 0.4, 0.6, 0.8, 1].map((p) => cameraZForProgress(p));
-    expect(samples[0]).toBe(6);
-    expect(samples[samples.length - 1]).toBe(-14);
+    expect(samples[0]).toBe(7);
+    expect(samples[samples.length - 1]).toBe(-5);
     for (let i = 1; i < samples.length; i += 1) {
       expect(samples[i]).toBeLessThan(samples[i - 1]);
     }

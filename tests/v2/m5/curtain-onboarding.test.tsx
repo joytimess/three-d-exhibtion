@@ -5,8 +5,8 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('next/dynamic', () => ({
   default: () =>
-    function MockDynamic() {
-      return <div data-testid="curtain-canvas" />;
+    function MockDynamic(props: { avatarPreset?: string }) {
+      return <div data-testid="curtain-canvas" data-avatar={props.avatarPreset} />;
     },
 }));
 
@@ -171,14 +171,18 @@ describe('M5.3 CurtainOnboarding', () => {
     expect(scale).toBeLessThan(1);
   });
 
-  it('header shows step code, step name and progress that follow the scroll', () => {
+  it('has no navbar, step numbers, step labels or stage rail', () => {
     render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
-    expect(screen.getByText('EXHIBITION 2026')).toBeInTheDocument();
-    expect(screen.getByTestId('onboarding-step-code')).toHaveTextContent('00 / 03');
-    scrollTo(0.6);
-    expect(screen.getByTestId('onboarding-step-code')).toHaveTextContent('02 / 03');
-    expect(screen.getByTestId('onboarding-step-name')).toHaveTextContent(/mode eksplorasi/i);
-    expect(screen.getByTestId('onboarding-progress')).toHaveStyle({ width: '60%' });
+    for (const p of [0, 0.35, 0.6]) {
+      scrollTo(p);
+      expect(screen.queryByRole('banner')).toBeNull();
+      expect(screen.queryByRole('navigation')).toBeNull();
+      expect(screen.queryByText('EXHIBITION 2026')).toBeNull();
+      expect(screen.queryByText(/\d\d \/ 03/)).toBeNull();
+      expect(screen.queryByText(/^0[0-3] ·/)).toBeNull();
+      expect(screen.queryByTestId('onboarding-step-code')).toBeNull();
+      expect(screen.queryByTestId('onboarding-progress')).toBeNull();
+    }
   });
 
   it('Lewati keeps a plain accessible name while showing the Esc hint', () => {
@@ -187,34 +191,47 @@ describe('M5.3 CurtainOnboarding', () => {
     expect(btn).toHaveTextContent('Esc');
   });
 
-  it('rail has four stage buttons and marks the current one', () => {
-    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
-    const rail = screen.getByRole('navigation', { name: /tahap onboarding/i });
-    expect(within(rail).getAllByRole('button')).toHaveLength(4);
-    scrollTo(0.6);
-    expect(within(rail).getByRole('button', { name: /Tahap 02/ })).toHaveAttribute('aria-current', 'step');
-    expect(within(rail).getByRole('button', { name: /Tahap 00/ })).not.toHaveAttribute('aria-current');
-  });
-
-  it('rail jump to stage 03 is held at stage 02 until a mode is chosen', async () => {
+  it('next buttons are held at stage 02 until a mode is chosen', async () => {
     const user = userEvent.setup();
     render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
     const root = getRoot();
     const scrollToSpy = vi.fn();
     (root as unknown as { scrollTo: unknown }).scrollTo = scrollToSpy;
-    const rail = screen.getByRole('navigation', { name: /tahap onboarding/i });
-    await user.click(within(rail).getByRole('button', { name: /Tahap 03/ }));
+    scrollTo(0.6);
+    await user.click(screen.getByRole('button', { name: 'Pilih salah satu mode untuk melanjutkan' }));
     const top = (scrollToSpy.mock.calls[0][0] as { top: number }).top;
     expect(top / (SCROLL_HEIGHT - CLIENT_HEIGHT)).toBeLessThan(0.76);
     expect(screen.getByTestId('mode-lock-banner')).toHaveAttribute('data-nudge', 'true');
 
     scrollToSpy.mockClear();
-    scrollTo(0.6);
     await user.click(screen.getByRole('radio', { name: /Mode VR Cardboard/ }));
     expect(screen.getByTestId('mode-lock-banner')).toHaveAttribute('data-nudge', 'false');
-    await user.click(within(rail).getByRole('button', { name: /Tahap 03/ }));
+    await user.click(screen.getByRole('button', { name: /Scroll ke tahap akhir/ }));
     const top2 = (scrollToSpy.mock.calls[0][0] as { top: number }).top;
     expect(top2 / (SCROLL_HEIGHT - CLIENT_HEIGHT)).toBeGreaterThan(0.86);
+  });
+
+  it('the opening CTA scrolls to the welcome layer', async () => {
+    const user = userEvent.setup();
+    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    const root = getRoot();
+    const scrollToSpy = vi.fn();
+    (root as unknown as { scrollTo: unknown }).scrollTo = scrollToSpy;
+    await user.click(screen.getByRole('button', { name: 'Gulir untuk membuka tirai' }));
+    const top = (scrollToSpy.mock.calls[0][0] as { top: number }).top;
+    expect(top / (SCROLL_HEIGHT - CLIENT_HEIGHT)).toBeGreaterThan(0.24);
+    expect(top / (SCROLL_HEIGHT - CLIENT_HEIGHT)).toBeLessThan(0.5);
+  });
+
+  it('passes the chosen avatar to the 3D scene so the matching rig is highlighted', async () => {
+    const user = userEvent.setup();
+    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    expect(screen.getByTestId('curtain-canvas')).toHaveAttribute('data-avatar', 'terracotta');
+    scrollTo(0.6);
+    await user.click(screen.getByRole('radio', { name: /Mode Non-VR/ }));
+    scrollTo(0.95);
+    await user.click(screen.getByRole('radio', { name: 'Charcoal' }));
+    expect(screen.getByTestId('curtain-canvas')).toHaveAttribute('data-avatar', 'charcoal');
   });
 
   it('scrolling into the lock raises the nudge on the lock banner', () => {

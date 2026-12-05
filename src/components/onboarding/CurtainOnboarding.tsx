@@ -42,13 +42,6 @@ const STAGES: readonly OnboardingStage[] = [0, 1, 2, 3];
 const INTERACTIVE_OPACITY = 0.55;
 const HIDDEN_OPACITY = 0.01;
 
-const STAGE_META: Record<OnboardingStage, { code: string; name: string; rail: string }> = {
-  0: { code: '00 / 03', name: 'Buka tirai 3D', rail: 'Tahap 00: Buka Tirai' },
-  1: { code: '01 / 03', name: 'Sambutan pameran', rail: 'Tahap 01: Sambutan' },
-  2: { code: '02 / 03', name: 'Mode eksplorasi', rail: 'Tahap 02: Mode Eksplorasi' },
-  3: { code: '03 / 03', name: 'Karakter & mulai tur', rail: 'Tahap 03: Karakter & Mulai Tur' },
-};
-
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return false;
@@ -66,7 +59,6 @@ export function CurtainOnboarding({
 }: CurtainOnboardingProps): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement>(null);
   const layerRefs = useRef<Array<HTMLDivElement | null>>([null, null, null, null]);
-  const progressLineRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef(0);
   const selectedModeRef = useRef<OnboardingMode | null>(null);
 
@@ -81,7 +73,7 @@ export function CurtainOnboarding({
 
   selectedModeRef.current = selectedMode;
 
-  /** Imperative per-scroll paint: zoom layers + progress line (no React render). */
+  /** Imperative per-scroll paint of the zoom layers (no React render). */
   const paint = useCallback((progress: number) => {
     STAGES.forEach((s) => {
       const el = layerRefs.current[s];
@@ -92,11 +84,6 @@ export function CurtainOnboarding({
       el.hidden = opacity < HIDDEN_OPACITY;
       el.toggleAttribute('inert', opacity <= INTERACTIVE_OPACITY);
     });
-    if (progressLineRef.current) {
-      progressLineRef.current.style.width = `${Number(
-        Math.max(4, progress * 100).toFixed(1)
-      )}%`;
-    }
   }, []);
 
   useLayoutEffect(() => {
@@ -184,13 +171,11 @@ export function CurtainOnboarding({
     () =>
       use3d ? (
         <div className="absolute inset-0">
-          <CurtainScene progressRef={progressRef} />
+          <CurtainScene progressRef={progressRef} avatarPreset={avatarPreset} />
         </div>
       ) : null,
-    [use3d]
+    [use3d, avatarPreset]
   );
-
-  const meta = STAGE_META[stage];
 
   return (
     <div
@@ -215,9 +200,11 @@ export function CurtainOnboarding({
               layerRefs.current[s] = el;
             }}
             data-testid={`stage-layer-${s}`}
-            className="absolute inset-0 flex items-center justify-center px-5 pb-8 pt-[4.5rem] will-change-transform"
+            className={`absolute inset-0 flex justify-center px-4 pb-6 pt-16 will-change-transform sm:px-6 ${
+              s === 3 ? 'items-start' : 'items-center'
+            }`}
           >
-            <div className="flex w-full justify-center pr-7 sm:pr-10">
+            <div className="flex w-full justify-center">
               <OnboardingStageCards
                 stage={s}
                 selectedMode={selectedMode}
@@ -233,62 +220,13 @@ export function CurtainOnboarding({
           </div>
         ))}
 
-        <header className="absolute inset-x-0 top-0 z-10 border-b border-line bg-canvas/90 backdrop-blur-[10px]">
-          <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-8">
-            <div className="flex items-center gap-2.5">
-              <span className="rounded bg-accent px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-ink">
-                EXHIBITION 2026
-              </span>
-              <span data-testid="onboarding-step-code" className="font-mono text-xs font-bold text-ink">
-                {meta.code}
-              </span>
-              <span
-                data-testid="onboarding-step-name"
-                className="hidden font-mono text-[11px] uppercase text-ink-soft sm:inline"
-              >
-                · {meta.name}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={skip}
-              className="min-h-9 rounded-lg border border-line bg-surface px-3.5 py-1 font-mono text-xs font-bold text-ink transition hover:border-ink hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
-            >
-              Lewati <span aria-hidden="true">(Esc)</span>
-            </button>
-          </div>
-          <div className="h-[3px] w-full bg-line/60">
-            <div
-              ref={progressLineRef}
-              data-testid="onboarding-progress"
-              className="h-full bg-ink"
-              style={{ width: '4%' }}
-            />
-          </div>
-        </header>
-
-        <nav
-          aria-label="Tahap onboarding 3D"
-          className="absolute right-3 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-full border border-line bg-canvas/90 px-1 py-2 backdrop-blur-[10px] sm:right-6"
+        <button
+          type="button"
+          onClick={skip}
+          className="absolute right-4 top-4 z-10 min-h-9 rounded-lg border border-line bg-canvas/90 px-3.5 py-1 font-mono text-xs font-bold text-ink backdrop-blur-[10px] transition hover:border-ink hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
         >
-          {STAGES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-label={STAGE_META[s].rail}
-              aria-current={s === stage ? 'step' : undefined}
-              onClick={() => jumpToStage(s)}
-              className="group flex h-8 w-6 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
-            >
-              <span
-                aria-hidden="true"
-                className={`block w-2 rounded-full transition-[height,background-color] motion-reduce:transition-none ${
-                  s === stage ? 'h-7 bg-ink' : 'h-2.5 bg-line group-hover:bg-ink-soft'
-                }`}
-              />
-            </button>
-          ))}
-        </nav>
+          Lewati <span aria-hidden="true">(Esc)</span>
+        </button>
       </div>
     </div>
   );

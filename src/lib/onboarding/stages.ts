@@ -5,8 +5,8 @@ export const STAGE_BOUNDS = [0, 0.24, 0.5, 0.76, 1] as const;
 export const MODE_LOCK_PROGRESS = 0.76;
 /** Scroll ratios the rail / CTA buttons jump to; each sits inside its stage band. */
 export const STAGE_SCROLL_TARGETS = [0, 0.37, 0.63, 0.95] as const;
-export const CAMERA_START_Z = 6;
-export const CAMERA_END_Z = -14;
+export const CAMERA_START_Z = 7;
+export const CAMERA_END_Z = -5;
 const STAGE_FADE = 0.04;
 const LOCK_EPSILON = 0.001;
 
