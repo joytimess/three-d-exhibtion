@@ -12,6 +12,7 @@ describe('typed Supabase client inference', () => {
     expectTypeOf<BrowserClient>().toMatchTypeOf<SupabaseClient<Database>>();
     expectTypeOf<ServerClient>().toMatchTypeOf<SupabaseClient<Database>>();
 
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- type-level check only, never invoked
     const verifyQueries = (client: BrowserClient) => {
       const selectQuery = client.from('booths').select('*');
       const categoriesQuery = client.from('categories').select('*');

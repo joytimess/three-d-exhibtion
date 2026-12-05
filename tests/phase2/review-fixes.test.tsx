@@ -1,6 +1,6 @@
 import React, { StrictMode } from 'react';
 import * as THREE from 'three';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockTextSuspends } = vi.hoisted(() => ({
