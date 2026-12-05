@@ -54,3 +54,50 @@ export function stageCardOpacity(
   const fadeOut = stage === 3 ? 1 : Math.min(1, (hi - p) / STAGE_FADE);
   return Math.max(0, Math.min(fadeIn, fadeOut));
 }
+
+export const ZOOM_SCALE_MIN = 0.84;
+export const ZOOM_SCALE_MAX = 1.24;
+
+interface ZoomWindow {
+  fadeInStart: number;
+  peakStart: number;
+  peakEnd: number;
+  fadeOutEnd: number;
+}
+
+/**
+ * Per-stage zoom windows. Layers fade in while scaling up from 0.84 (the
+ * camera dollies toward them) and fade out while scaling to 1.24 (zooming
+ * past the viewer). Stage 02 holds until the mode lock edge and stage 03 never
+ * leaves, so a locked visitor never sees stage 03 leak in.
+ */
+const ZOOM_WINDOWS: Record<OnboardingStage, ZoomWindow> = {
+  0: { fadeInStart: -1, peakStart: 0, peakEnd: 0.06, fadeOutEnd: 0.2 },
+  1: { fadeInStart: 0.2, peakStart: 0.3, peakEnd: 0.42, fadeOutEnd: 0.52 },
+  2: { fadeInStart: 0.42, peakStart: 0.52, peakEnd: MODE_LOCK_PROGRESS, fadeOutEnd: 0.86 },
+  3: { fadeInStart: MODE_LOCK_PROGRESS, peakStart: 0.86, peakEnd: 2, fadeOutEnd: 3 },
+};
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+export function zoomLayerStyle(
+  stage: OnboardingStage,
+  progress: number
+): { opacity: number; scale: number } {
+  const p = sanitize(progress);
+  const w = ZOOM_WINDOWS[stage];
+  if (p < w.fadeInStart) return { opacity: 0, scale: ZOOM_SCALE_MIN };
+  if (p < w.peakStart) {
+    const t = smoothstep(w.fadeInStart, w.peakStart, p);
+    return { opacity: t, scale: ZOOM_SCALE_MIN + t * (1 - ZOOM_SCALE_MIN) };
+  }
+  if (p <= w.peakEnd) return { opacity: 1, scale: 1 };
+  if (p < w.fadeOutEnd) {
+    const t = smoothstep(w.peakEnd, w.fadeOutEnd, p);
+    return { opacity: 1 - t, scale: 1 + t * (ZOOM_SCALE_MAX - 1) };
+  }
+  return { opacity: 0, scale: ZOOM_SCALE_MAX };
+}
