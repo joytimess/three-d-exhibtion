@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
+import { EyeIcon, EyeOffIcon } from '@/components/ui/icons';
 import { getAdminSession } from '@/lib/auth/admin';
 import { createBrowserSupabaseClient } from '@/lib/supabase/client';
 import { getSafeRedirectPath } from '@/lib/supabase/redirect';
@@ -80,10 +81,7 @@ function LoginForm() {
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center bg-canvas px-6 py-12 text-ink">
       <div className="rounded-2xl border border-line bg-surface p-8 shadow-sm">
-        <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-soft">
-          Akses Kurator · Pameran 3D
-        </p>
-        <h1 className="mt-2 font-display text-3xl font-bold uppercase tracking-tight text-ink">
+        <h1 className="font-display text-3xl font-bold uppercase tracking-tight text-ink">
           Masuk Admin Pameran
         </h1>
         <p className="mt-1.5 text-sm text-ink-soft">
@@ -132,7 +130,7 @@ function LoginForm() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Masukkan kata sandi"
-                className="w-full rounded-lg border border-line bg-canvas py-2.5 pl-3.5 pr-16 text-sm text-ink placeholder:text-ink-soft/50 focus:border-ink focus:outline-none focus:ring-2 focus:ring-accent"
+                className="w-full rounded-lg border border-line bg-canvas py-2.5 pl-3.5 pr-12 text-sm text-ink placeholder:text-ink-soft/50 focus:border-ink focus:outline-none focus:ring-2 focus:ring-accent"
               />
               <button
                 type="button"
@@ -142,9 +140,10 @@ function LoginForm() {
                     : 'Tampilkan kata sandi'
                 }
                 onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-line bg-surface px-2 py-1 font-mono text-[11px] font-bold text-ink-soft transition hover:border-ink hover:text-ink"
+                aria-pressed={showPassword}
+                className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md border border-line bg-surface text-ink-soft transition hover:border-ink hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                {showPassword ? 'Tutup' : 'Lihat'}
+                {showPassword ? <EyeOffIcon /> : <EyeIcon />}
               </button>
             </div>
           </div>
