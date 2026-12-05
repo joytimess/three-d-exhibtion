@@ -1,0 +1,25 @@
+[
+  {
+    "vp": "desktop",
+    "canvasCount": 1,
+    "errors": [
+      "CONSOLE Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "PAGEERROR R3F: Cannot set \"data-instance-count\". Ensure it is an object before setting \"instance-count\".",
+      "CONSOLE [ModularArchitecture] Falling back to GreyboxArchitecture: R3F: Cannot set \"data-instance-count\". Ensure it is an object before setting \"instance-count\".",
+      "PAGEERROR Cannot convert undefined or null to object",
+      "CONSOLE [ModularArchitecture] Falling back to GreyboxArchitecture: Cannot convert undefined or null to object"
+    ],
+    "bodyText": "3D Exhibition\nSegmen 1/1 • 1 Karya\nDirektori Karya\nGanti Mode / VR\nUpload Karya\nKurasi Admin\nexhibition-room-1\n•\n1 pemain\nSembunyikan\n\nBelum ada pesan. Sapa pengunjung lain di galeri!\n\nKirim\nTerhubung\n0/100\nKlik lantai / lingkaran biru untuk berjalan • Klik sofa untuk duduk • Seret untuk menoleh • Klik poster/3D untuk inspeksi"
+  },
+  {
+    "vp": "mobile",
+    "canvasCount": 1,
+    "errors": [
+      "PAGEERROR R3F: Cannot set \"data-instance-count\". Ensure it is an object before setting \"instance-count\".",
+      "CONSOLE [ModularArchitecture] Falling back to GreyboxArchitecture: R3F: Cannot set \"data-instance-count\". Ensure it is an object before setting \"instance-count\".",
+      "PAGEERROR Cannot convert undefined or null to object",
+      "CONSOLE [ModularArchitecture] Falling back to GreyboxArchitecture: Cannot convert undefined or null to object"
+    ],
+    "bodyText": "3D Exhibition\nSegmen 1/1 • 1 Karya\nDirektori Karya\nGanti Mode / VR\nUpload Karya\nKurasi Admin\nexhibition-room-1\n•\n1 pemain\nSembunyikan\n\nBelum ada pesan. Sapa pengunjung lain di galeri!\n\nKirim\nTerhubung\n0/100\nKlik lantai / lingkaran biru untuk berjalan • Klik sofa untuk duduk • Seret untuk menoleh • Klik poster/3D untuk inspeksi"
+  }
+]

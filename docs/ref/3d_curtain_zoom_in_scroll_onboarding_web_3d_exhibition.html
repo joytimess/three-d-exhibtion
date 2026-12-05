@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Curtain & Zoom-In Scroll Onboarding — Web 3D Exhibition</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cream: '#FFFAE7',
+            paper: '#EFEDEA',
+            putty: '#DEDBC8',
+            charcoal: '#18171F',
+            matte: '#2F2F32',
+            lime: '#DAED39',
+            acid: '#EDFA39',
+            sky: '#2498EF',
+            berry: '#FF2875',
+            marigold: '#FEAD38',
+            meadow: '#8CBA4D',
+          },
+          fontFamily: {
+            display: ['"Barlow Condensed"', 'sans-serif'],
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"Space Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      --bg-canvas: #FFFAE7;
+      --bg-card: #FFFFFF;
+      --bg-secondary: #EFEDEA;
+      --border-putty: #DEDBC8;
+      --ink-primary: #18171F;
+      --ink-secondary: #2F2F32;
+      --accent-lime: #DAED39;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #FFFAE7;
+      color: #18171F;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      overflow: hidden;
+    }
+
+    .font-display {
+      font-family: 'Barlow Condensed', sans-serif;
+      letter-spacing: -0.01em;
+    }
+
+    .font-mono-tech {
+      font-family: 'Space Mono', monospace;
+    }
+
+    .btn-primary {
+      background-color: #18171F;
+      color: #FFFAE7;
+      border: 1.5px solid #18171F;
+      border-radius: 8px;
+      min-height: 44px;
+      transition: background-color 160ms ease, color 160ms ease;
+    }
+    .btn-primary:hover {
+      background-color: #DAED39;
+      color: #18171F;
+    }
+    .btn-primary:focus-visible {
+      outline: 2px solid #2498EF;
+      outline-offset: 2px;
+    }
+
+    .btn-secondary {
+      background-color: #FFFFFF;
+      color: #18171F;
+      border: 1.5px solid #DEDBC8;
+      border-radius: 8px;
+      min-height: 44px;
+      transition: border-color 160ms ease, background-color 160ms ease;
+    }
+    .btn-secondary:hover {
+      border-color: #18171F;
+      background-color: #EFEDEA;
+    }
+    .btn-secondary:focus-visible {
+      outline: 2px solid #2498EF;
+      outline-offset: 2px;
+    }
+
+    #onboarding-scroll-driver {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow-y: auto;
+      z-index: 10;
+    }
+
+    #webgl-canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .zoom-layer {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4.5rem 1.25rem 2rem 1.25rem;
+      z-index: 20;
+      will-change: transform, opacity;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .zoom-layer.is-interactive {
+      pointer-events: auto;
+    }
+
+    .glass-warm {
+      background: rgba(255, 250, 231, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .scroll-cue-anim {
+      animation: gentleBounce 1.8s ease-in-out infinite;
+    }
+
+    @keyframes gentleBounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(6px); }
+    }
+
+    .rail-dot {
+      transition: height 200ms ease, background-color 200ms ease;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .scroll-cue-anim {
+        animation: none !important;
+      }
+      .btn-primary, .btn-secondary, .rail-dot {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- ==================== VIEW 1: THREE.JS 3D CURTAIN + ZOOM-IN ONBOARDING ==================== -->
+  <div id="view-onboarding" class="relative w-full h-[100dvh]">
+    <!-- Fixed Full-Viewport Three.js Canvas -->
+    <div id="webgl-canvas-wrap" aria-hidden="true"></div>
+
+    <!-- Scroll Driver (Transparent full-viewport scroller driving 3D camera + zoom layers) -->
+    <div id="onboarding-scroll-driver" tabindex="0" aria-label="Scroll ke bawah untuk membuka tirai 3D dan masuk pameran">
+      <div style="height: 460dvh; width: 100%;"></div>
+    </div>
+
+    <!-- Fixed Minimal Header -->
+    <header id="onb-header" class="fixed top-0 inset-x-0 z-30 glass-warm border-b border-[#DEDBC8]">
+      <div class="max-w-[1280px] mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-[#DAED39] text-[#18171F] font-mono-tech text-[11px] font-bold uppercase">
+            EXHIBITION 2026
+          </span>
+          <span id="hdr-step-code" class="font-mono-tech text-xs font-bold text-[#18171F]">00 / 03</span>
+          <span id="hdr-step-name" class="hidden sm:inline font-mono-tech text-[11px] text-[#2F2F32] uppercase">
+            · BUKA TIRAI 3D
+          </span>
+        </div>
+
+        <button id="btn-skip-onboarding" type="button" class="btn-secondary !min-h-[36px] px-3.5 py-1 text-xs font-mono-tech font-bold">
+          Lewati (Esc)
+        </button>
+      </div>
+      <div class="w-full h-[3px] bg-[#DEDBC8]/60">
+        <div id="top-progress-line" class="h-full bg-[#18171F]" style="width: 4%;"></div>
+      </div>
+    </header>
+
+    <!-- Fixed Right-Edge 4-Stage Rail -->
+    <nav aria-label="Tahap onboarding 3D" class="fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-2.5 glass-warm border border-[#DEDBC8] rounded-full px-1.5 py-2.5">
+      <button type="button" data-jump-stage="0" aria-label="Tahap 00: Buka Tirai" class="rail-dot w-2 h-7 rounded-full bg-[#18171F]"></button>
+      <button type="button" data-jump-stage="1" aria-label="Tahap 01: Sambutan" class="rail-dot w-2 h-2.5 rounded-full bg-[#DEDBC8] hover:bg-[#2F2F32]"></button>
+      <button type="button" data-jump-stage="2" aria-label="Tahap 02: Mode Eksplorasi" class="rail-dot w-2 h-2.5 rounded-full bg-[#DEDBC8] hover:bg-[#2F2F32]"></button>
+      <button type="button" data-jump-stage="3" aria-label="Tahap 03: Karakter & Mulai Tur" class="rail-dot w-2 h-2.5 rounded-full bg-[#DEDBC8] hover:bg-[#2F2F32]"></button>
+    </nav>
+
+    <!-- LAYER 00: CLOSED 3D CURTAIN PROMPT -->
+    <section id="layer-0" class="zoom-layer is-interactive" style="opacity: 1; transform: scale(1);">
+      <div class="text-center max-w-2xl px-4 space-y-5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFFAE7] border border-[#DEDBC8]">
+          <span class="w-2 h-2 rounded-full bg-[#DAED39] border border-[#18171F]/30"></span>
+          <span class="font-mono-tech text-[11px] font-bold uppercase text-[#18171F]">00 · TIRAI PAMERAN 3D</span>
+        </div>
+
+        <h1 class="font-display text-5xl sm:text-7xl md:text-8xl font-extrabold uppercase leading-[0.9] text-[#FFFAE7]">
+          BUKA TIRAI RUANG PAMERAN
+        </h1>
+
+        <p class="text-sm sm:text-base text-[#FFFAE7]/85 max-w-lg mx-auto leading-relaxed">
+          Gulir ke bawah untuk membuka tirai 3D secara perlahan dan meluncur masuk ke dalam galeri virtual.
+        </p>
+
+        <div class="pt-3">
+          <button type="button" data-jump-stage="1" class="inline-flex items-center gap-2.5 px-5 py-3 rounded-full bg-[#DAED39] text-[#18171F] border border-[#18171F] font-mono-tech text-xs font-bold uppercase hover:bg-[#FFFAE7] transition">
+            <span>Scroll untuk membuka curtain</span>
+            <span class="scroll-cue-anim inline-block" aria-hidden="true">↓</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- LAYER 01: ZOOM-IN SAMBUTAN & DENAH LAYOUT C -->
+    <section id="layer-1" class="zoom-layer">
+      <div class="w-full max-w-[980px] pr-7 sm:pr-10">
+        <div class="glass-warm border border-[#DEDBC8] rounded-[12px] p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div class="lg:col-span-7 space-y-3.5">
+            <span class="inline-block px-2.5 py-1 rounded bg-[#DAED39] text-[#18171F] font-mono-tech text-[11px] font-bold uppercase">
+              01 · SAMBUTAN PAMERAN
+            </span>
+            <h2 class="font-display text-4xl sm:text-6xl font-extrabold uppercase leading-[0.94] text-[#18171F]">
+              WELCOME TO THE 3D EXHIBITION
+            </h2>
+            <p class="text-sm sm:text-base text-[#2F2F32] leading-relaxed">
+              Jelajahi galeri arsitektur virtual 8 ruangan langsung dari browser. Dilengkapi 32 slot booth karya interaktif dan monumen <strong>Joseph Plateau</strong> di Hall Utama.
+            </p>
+            <div class="flex flex-wrap gap-2 pt-1 font-mono-tech text-[11px]">
+              <span class="px-2.5 py-1 rounded bg-white border border-[#DEDBC8] text-[#18171F] font-bold">8 Ruang Cluster</span>
+              <span class="px-2.5 py-1 rounded bg-white border border-[#DEDBC8] text-[#18171F] font-bold">32 Slot Booth</span>
+              <span class="px-2.5 py-1 rounded bg-white border border-[#DEDBC8] text-[#18171F] font-bold">Tanpa Login Tamu</span>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 bg-white border border-[#DEDBC8] rounded-[10px] p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between font-mono-tech text-[10px]">
+              <span class="font-bold text-[#18171F]">LAYOUT C · DENAH MUSEUM</span>
+              <span class="text-[#2F2F32]">42m × 42m</span>
+            </div>
+            <svg viewBox="0 0 260 146" class="w-full h-auto" aria-hidden="true">
+              <rect x="6" y="6" width="248" height="134" rx="8" fill="#FFFAE7" stroke="#DEDBC8" stroke-width="1.5"/>
+              <rect x="18" y="94" width="66" height="34" rx="4" fill="#EFEDEA" stroke="#18171F" stroke-width="1.2"/>
+              <text x="51" y="114" text-anchor="middle" font-family="Space Mono, monospace" font-size="8" fill="#18171F">LOBBY</text>
+              <circle cx="122" cy="108" r="21" fill="#FFFFFF" stroke="#8CBA4D" stroke-width="1.6"/>
+              <circle cx="122" cy="108" r="6.5" fill="#8CBA4D"/>
+              <rect x="160" y="94" width="82" height="34" rx="4" fill="#EFEDEA" stroke="#DEDBC8" stroke-width="1.2"/>
+              <text x="201" y="114" text-anchor="middle" font-family="Space Mono, monospace" font-size="8" fill="#2F2F32">LOUNGE</text>
+              <rect x="18" y="18" width="96" height="62" rx="4" fill="#18171F"/>
+              <rect x="56" y="38" width="20" height="17" rx="2" fill="#DAED39"/>
+              <text x="66" y="70" text-anchor="middle" font-family="Space Mono, monospace" font-size="7.5" fill="#FFFAE7">HALL UTAMA</text>
+              <polygon points="154,20 184,20 198,35 198,62 184,78 154,78 140,62 140,35" fill="#FFFFFF" stroke="#18171F" stroke-width="1.2"/>
+              <text x="169" y="52" text-anchor="middle" font-family="Space Mono, monospace" font-size="7.5" fill="#18171F">OKTAGON</text>
+              <circle cx="224" cy="49" r="17" fill="#EFEDEA" stroke="#18171F" stroke-width="1.2"/>
+            </svg>
+            <div class="flex justify-end">
+              <button type="button" data-jump-stage="2" class="font-mono-tech text-[11px] font-bold text-[#18171F] hover:text-[#2498EF]">
+                Lanjut scroll ke Mode Eksplorasi ↓
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LAYER 02: ZOOM-IN MODE NON-VR & CARDBOARD VR -->
+    <section id="layer-2" class="zoom-layer">
+      <div class="w-full max-w-[980px] pr-7 sm:pr-10">
+        <div class="glass-warm border border-[#DEDBC8] rounded-[12px] p-5 sm:p-8 space-y-5">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <span class="inline-block px-2.5 py-1 rounded bg-[#DAED39] text-[#18171F] font-mono-tech text-[11px] font-bold uppercase">
+                02 · CARA BERKELILING
+              </span>
+              <h2 class="font-display text-4xl sm:text-5xl font-extrabold uppercase leading-[0.95] text-[#18171F] mt-2">
+                DUA MODE EKSPLORASI, SATU GALERI
+              </h2>
+            </div>
+            <button id="btn-stage2-next" type="button" data-jump-stage="3" class="font-mono-tech text-[11px] font-bold px-3 py-1.5 rounded-full bg-[#EFEDEA] border border-[#DEDBC8] text-[#2F2F32] transition">
+              Pilih salah satu mode untuk lanjut
+            </button>
+          </div>
+
+          <div id="mode-lock-banner" class="flex items-center gap-2 px-3.5 py-2 rounded-[8px] bg-[#FFFAE7] border border-[#FEAD38] text-xs font-mono-tech text-[#18171F]">
+            <span class="w-2 h-2 rounded-full bg-[#FEAD38] shrink-0"></span>
+            <span id="mode-lock-text">Scroll terkunci sementara — wajib pilih Mode Non-VR atau Mode VR Cardboard dulu agar tidak terlewat.</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <button id="card-mode-nonvr" type="button" data-mode-pick="nonvr" class="text-left p-5 rounded-[12px] border-[1.5px] bg-white text-[#18171F] border-[#DEDBC8] hover:border-[#18171F] transition">
+              <div class="flex items-center justify-between mb-2">
+                <span class="mode-tag font-mono-tech text-[11px] font-bold uppercase text-[#2498EF]">DESKTOP & HP</span>
+                <span class="mode-dot w-2.5 h-2.5 rounded-full bg-[#DEDBC8]"></span>
+              </div>
+              <div class="font-display text-3xl font-extrabold uppercase">Mode Non-VR</div>
+              <ul class="mt-2.5 space-y-1 text-xs opacity-90">
+                <li>• Klik penanda jejak lantai untuk berjalan</li>
+                <li>• Seret layar untuk menoleh 360°</li>
+                <li>• Klik karya 3D untuk inspeksi & atur RPM</li>
+              </ul>
+            </button>
+
+            <button id="card-mode-vr" type="button" data-mode-pick="vr" class="text-left p-5 rounded-[12px] border-[1.5px] bg-white text-[#18171F] border-[#DEDBC8] hover:border-[#18171F] transition">
+              <div class="flex items-center justify-between mb-2">
+                <span class="mode-tag font-mono-tech text-[11px] font-bold uppercase text-[#FEAD38]">GOOGLE CARDBOARD</span>
+                <span class="mode-dot w-2.5 h-2.5 rounded-full bg-[#DEDBC8]"></span>
+              </div>
+              <div class="font-display text-3xl font-extrabold uppercase">Mode VR Cardboard</div>
+              <ul class="mt-2.5 space-y-1 text-xs opacity-90">
+                <li>• Split-screen stereo + sensor gyroscope</li>
+                <li>• Tatap target 1,5 detik (Gaze Reticle)</li>
+                <li>• Tanpa controller fisik tambahan</li>
+              </ul>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LAYER 03: ZOOM-IN AVATAR PICKER & FINAL CTA MULAI TOUR -->
+    <section id="layer-3" class="zoom-layer">
+      <div class="w-full max-w-[980px] pr-7 sm:pr-10">
+        <div class="glass-warm border border-[#DEDBC8] rounded-[12px] p-5 sm:p-8 space-y-5">
+          <div>
+            <span class="inline-block px-2.5 py-1 rounded bg-[#DAED39] text-[#18171F] font-mono-tech text-[11px] font-bold uppercase">
+              03 · KARAKTER & MULAI TUR
+            </span>
+            <h2 class="font-display text-4xl sm:text-5xl font-extrabold uppercase leading-[0.95] text-[#18171F] mt-2">
+              PILIH KARAKTERMU & MASUK RUANG 3D
+            </h2>
+            <p class="text-xs sm:text-sm text-[#2F2F32] mt-1">
+              Seluruh pengunjung hadir sebagai karakter <em>low-poly rigged</em> (<em>Idle, Walk, Sitting</em>). Klik tombol di bawah untuk memulai persiapan aset galeri.
+            </p>
+          </div>
+
+          <div id="avatar-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <!-- Populated by JS -->
+          </div>
+
+          <div class="bg-white border border-[#DEDBC8] rounded-[10px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="text-xs text-[#2F2F32] flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#8CBA4D] shrink-0"></span>
+              <span>Onboarding tampil sekali per perangkat (<code class="font-mono-tech text-[11px] text-[#18171F]">localStorage</code>).</span>
+            </div>
+
+            <button id="btn-start-tour" type="button" class="btn-primary px-7 py-3.5 text-sm sm:text-base font-bold flex items-center justify-center gap-2 shrink-0">
+              <span id="btn-start-tour-label">Mulai Tur Pameran (Terracotta)</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== VIEW 2: PRE-TOUR ASSET LOADING PROGRESS BAR ==================== -->
+  <div id="view-loading" class="hidden w-full h-[100dvh] bg-[#FFFAE7] flex items-center justify-center p-5">
+    <div class="w-full max-w-[520px] bg-white border border-[#DEDBC8] rounded-[12px] p-6 sm:p-8 space-y-5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="px-2.5 py-1 rounded bg-[#DAED39] text-[#18171F] font-mono-tech text-[11px] font-bold uppercase">
+          MEMPERSIAPKAN ASET 3D
+        </span>
+        <span id="load-pct" class="font-mono-tech text-2xl font-bold text-[#18171F]">0%</span>
+      </div>
+
+      <div>
+        <h2 class="font-display text-4xl font-extrabold uppercase leading-none text-[#18171F]">
+          MENYIAPKAN RUANG PAMERAN
+        </h2>
+        <p id="load-stage-text" class="font-mono-tech text-xs text-[#2F2F32] mt-2">
+          Mengambil daftar karya Tayang...
+        </p>
+      </div>
+
+      <div class="w-full h-3.5 bg-[#EFEDEA] border border-[#DEDBC8] rounded-full overflow-hidden">
+        <div id="load-bar-fill" class="h-full bg-[#18171F] transition-all duration-150" style="width: 0%;"></div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 font-mono-tech text-[10px]">
+        <div id="chk-building" class="bg-[#EFEDEA] border border-[#DEDBC8] rounded-[8px] p-2.5 text-center text-[#2F2F32]">Gedung GLB</div>
+        <div id="chk-avatars" class="bg-[#EFEDEA] border border-[#DEDBC8] rounded-[8px] p-2.5 text-center text-[#2F2F32]">3 Avatar GLB</div>
+        <div id="chk-works" class="bg-[#EFEDEA] border border-[#DEDBC8] rounded-[8px] p-2.5 text-center text-[#2F2F32]">Karya Awal</div>
+      </div>
+
+      <button id="btn-cancel-loading" type="button" class="btn-secondary w-full py-2.5 text-xs font-mono-tech font-bold">
+        Batal & Ke Beranda
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== VIEW 3: BERANDA (/) SETELAH ONBOARDING SELESAI ==================== -->
+  <div id="view-home" class="hidden w-full h-[100dvh] overflow-y-auto bg-[#FFFAE7] flex flex-col">
+    <header class="bg-white border-b border-[#DEDBC8] px-5 sm:px-10 h-16 flex items-center justify-between gap-3 shrink-0">
+      <span class="font-display text-2xl sm:text-3xl font-extrabold uppercase text-[#18171F]">EXHIBITION 2026</span>
+      <div class="flex items-center gap-2">
+        <button id="btn-replay-onboarding" type="button" class="btn-secondary !min-h-[38px] px-3.5 py-1.5 text-xs font-mono-tech font-bold">
+          Putar Ulang Tirai 3D
+        </button>
+        <span class="hidden sm:inline-flex items-center px-3 py-1.5 rounded-[8px] bg-[#EFEDEA] border border-[#DEDBC8] font-mono-tech text-[11px] font-bold text-[#18171F]">
+          Login Admin
+        </span>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-[1200px] w-full mx-auto px-5 sm:px-10 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <div class="lg:col-span-7 space-y-5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EFEDEA] border border-[#DEDBC8]">
+          <span class="w-2 h-2 rounded-full bg-[#8CBA4D]"></span>
+          <span class="font-mono-tech text-[11px] font-bold text-[#18171F]">localStorage: exhibition_onboarding_v1 = completed</span>
+        </div>
+
+        <h1 class="font-display text-5xl sm:text-6xl font-extrabold uppercase leading-[0.94] text-[#18171F]">
+          WEB 3D METAVERSE EXHIBITION
+        </h1>
+
+        <p class="text-sm sm:text-base text-[#2F2F32] leading-relaxed max-w-xl">
+          Tirai 3D sudah terbuka dan status onboarding tersimpan di perangkat ini. Kunjungan berikutnya langsung mendarat di Beranda tanpa mengulang onboarding.
+        </p>
+
+        <div class="flex flex-wrap gap-3 pt-1">
+          <button id="btn-home-start-tour" type="button" class="btn-primary px-6 py-3 text-sm font-bold">
+            Masuk Ruang Pameran (Tes Loading Bar) →
+          </button>
+          <button id="btn-home-replay" type="button" class="btn-secondary px-5 py-3 text-sm font-semibold">
+            Reset localStorage & Buka Tirai Lagi
+          </button>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 bg-white border border-[#DEDBC8] rounded-[12px] p-5 space-y-3">
+        <div class="flex items-center justify-between font-mono-tech text-[11px]">
+          <span class="font-bold text-[#18171F]">KARAKTER TERPILIH</span>
+          <span id="home-selected-badge" class="px-2 py-0.5 rounded bg-[#DAED39] text-[#18171F] font-bold uppercase">TERRACOTTA</span>
+        </div>
+        <div id="home-avatar-preview" class="bg-[#FFFAE7] border border-[#DEDBC8] rounded-[10px] py-6"></div>
+        <div class="font-mono-tech text-[11px] text-[#2F2F32] flex justify-between">
+          <span>Mode: <strong id="home-mode-text" class="text-[#18171F]">Non-VR</strong></span>
+          <span>Aset Kritis Siap</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-4 left-4 z-50 hidden bg-[#18171F] text-[#FFFAE7] border border-[#DEDBC8] rounded-[8px] px-4 py-2.5 text-xs font-mono-tech shadow-md"></div>
+
+  <script>
+    const STORAGE_KEY = 'exhibition_onboarding_v1';
+
+    const AVATARS = [
+      { id: 'terracotta', name: 'Terracotta', role: 'Cardigan Terracotta · GLB', coat: '#C86D51', shirt: '#FFFAE7', pants: '#2F2F32', accent: '#DAED39' },
+      { id: 'sage', name: 'Sage', role: 'Jaket Sage + Kacamata · GLB', coat: '#738C78', shirt: '#FFFFFF', pants: '#18171F', accent: '#2498EF' },
+      { id: 'charcoal', name: 'Charcoal', role: 'Sweater Charcoal + Tote · GLB', coat: '#2F2F32', shirt: '#EFEDEA', pants: '#18171F', accent: '#C86D51' },
+    ];
+
+    const STAGE_META = [
+      { code: '00 / 03', name: '· BUKA TIRAI 3D', scrollTarget: 0.0 },
+      { code: '01 / 03', name: '· SAMBUTAN PAMERAN', scrollTarget: 0.36 },
+      { code: '02 / 03', name: '· CARA BERKELILING', scrollTarget: 0.68 },
+      { code: '03 / 03', name: '· KARAKTER & MULAI TUR', scrollTarget: 0.99 },
+    ];
+
+    const state = {
+      activeStage: 0,
+      targetProgress: 0,
+      smoothProgress: 0,
+      selectedMode: null,
+      selectedAvatar: 'terracotta',
+      loadTimer: null,
+      loadPercent: 0,
+      rafId: null,
+      onboardingVisible: true,
+    };
+
+    function safeSetStorage(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
+    function safeRemoveStorage(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
+    function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
+    function smoothstep(edge0, edge1, x) {
+      const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function avatarSvg(av, sizeClass) {
+      return `
+        <svg viewBox="0 0 64 78" class="${sizeClass} mx-auto" aria-hidden="true">
+          <polygon points="32,8 41,13 40,25 32,28 24,25 23,13" fill="#E8C6A8" stroke="#18171F" stroke-width="1.5"/>
+          <polygon points="23,13 32,7 41,13 39,17 25,17" fill="#18171F"/>
+          <polygon points="18,30 46,30 49,53 15,53" fill="${av.coat}" stroke="#18171F" stroke-width="1.5"/>
+          <polygon points="28,30 36,30 34,51 30,51" fill="${av.shirt}"/>
+          <polygon points="21,53 30,53 29,72 22,72" fill="${av.pants}" stroke="#18171F" stroke-width="1.4"/>
+          <polygon points="34,53 43,53 42,72 35,72" fill="${av.pants}" stroke="#18171F" stroke-width="1.4"/>
+          <circle cx="44" cy="45" r="3.5" fill="${av.accent}" stroke="#18171F" stroke-width="1.2"/>
+        </svg>
+      `;
+    }
+
+    function renderAvatars() {
+      const grid = document.getElementById('avatar-grid');
+      grid.innerHTML = AVATARS.map(av => {
+        const active = state.selectedAvatar === av.id;
+        return `
+          <button type="button" data-avatar="${av.id}" class="p-3.5 rounded-[12px] border-[1.5px] text-left flex sm:flex-col items-center sm:text-center gap-3.5 sm:gap-2 transition ${active ? 'bg-white border-[#18171F]' : 'bg-[#EFEDEA] border-[#DEDBC8] hover:border-[#18171F]'}">
+            <div class="shrink-0">${avatarSvg(av, 'w-12 h-14 sm:w-14 sm:h-16')}</div>
+            <div class="flex-1 sm:flex-none">
+              <div class="flex items-center sm:justify-center gap-2">
+                <span class="font-display text-2xl font-extrabold uppercase text-[#18171F] leading-none">${av.name}</span>
+                ${active ? '<span class="px-1.5 py-0.5 rounded bg-[#DAED39] font-mono-tech text-[10px] font-bold text-[#18171F]">DIPILIH</span>' : ''}
+              </div>
+              <div class="font-mono-tech text-[10px] text-[#2F2F32] mt-1">${av.role}</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-avatar]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedAvatar = btn.getAttribute('data-avatar');
+          renderAvatars();
+          syncSelectionLabels();
+        });
+      });
+    }
+
+    function syncSelectionLabels() {
+      const av = AVATARS.find(a => a.id === state.selectedAvatar) || AVATARS[0];
+      document.getElementById('btn-start-tour-label').textContent = `Mulai Tur Pameran (${av.name})`;
+      document.getElementById('home-selected-badge').textContent = av.name.toUpperCase();
+      document.getElementById('home-avatar-preview').innerHTML = avatarSvg(av, 'w-20 h-24');
+      document.getElementById('home-mode-text').textContent = state.selectedMode === 'vr' ? 'VR Cardboard' : (state.selectedMode === 'nonvr' ? 'Non-VR' : 'Belum dipilih');
+    }
+
+    function updateModeCards() {
+      const nonVr = document.getElementById('card-mode-nonvr');
+      const vr = document.getElementById('card-mode-vr');
+      const banner = document.getElementById('mode-lock-banner');
+      const bannerText = document.getElementById('mode-lock-text');
+      const nextBtn = document.getElementById('btn-stage2-next');
+
+      const isNonVr = state.selectedMode === 'nonvr';
+      const isVr = state.selectedMode === 'vr';
+      const hasPicked = isNonVr || isVr;
+
+      nonVr.className = isNonVr
+        ? 'text-left p-5 rounded-[12px] border-[1.5px] bg-[#18171F] text-[#FFFAE7] border-[#18171F] transition'
+        : 'text-left p-5 rounded-[12px] border-[1.5px] bg-white text-[#18171F] border-[#DEDBC8] hover:border-[#18171F] transition';
+
+      vr.className = isVr
+        ? 'text-left p-5 rounded-[12px] border-[1.5px] bg-[#18171F] text-[#FFFAE7] border-[#18171F] transition'
+        : 'text-left p-5 rounded-[12px] border-[1.5px] bg-white text-[#18171F] border-[#DEDBC8] hover:border-[#18171F] transition';
+
+      nonVr.querySelector('.mode-tag').className = 'mode-tag font-mono-tech text-[11px] font-bold uppercase ' + (isNonVr ? 'text-[#DAED39]' : 'text-[#2498EF]');
+      vr.querySelector('.mode-tag').className = 'mode-tag font-mono-tech text-[11px] font-bold uppercase ' + (isVr ? 'text-[#DAED39]' : 'text-[#FEAD38]');
+      nonVr.querySelector('.mode-dot').className = 'mode-dot w-2.5 h-2.5 rounded-full ' + (isNonVr ? 'bg-[#DAED39]' : 'bg-[#DEDBC8]');
+      vr.querySelector('.mode-dot').className = 'mode-dot w-2.5 h-2.5 rounded-full ' + (isVr ? 'bg-[#DAED39]' : 'bg-[#DEDBC8]');
+
+      if (hasPicked) {
+        banner.className = 'flex items-center gap-2 px-3.5 py-2 rounded-[8px] bg-[#FFFAE7] border border-[#8CBA4D] text-xs font-mono-tech text-[#18171F]';
+        banner.querySelector('span:first-child').className = 'w-2 h-2 rounded-full bg-[#8CBA4D] shrink-0';
+        bannerText.textContent = (isVr ? 'Mode VR Cardboard' : 'Mode Non-VR') + ' dipilih — scroll terbuka, silakan lanjut ke tahap 03.';
+        nextBtn.className = 'font-mono-tech text-[11px] font-bold px-3.5 py-1.5 rounded-full bg-[#DAED39] border border-[#18171F]/20 text-[#18171F] hover:bg-[#18171F] hover:text-[#FFFAE7] transition';
+        nextBtn.textContent = 'Scroll ke tahap akhir ↓';
+      } else {
+        banner.className = 'flex items-center gap-2 px-3.5 py-2 rounded-[8px] bg-[#FFFAE7] border border-[#FEAD38] text-xs font-mono-tech text-[#18171F]';
+        banner.querySelector('span:first-child').className = 'w-2 h-2 rounded-full bg-[#FEAD38] shrink-0';
+        bannerText.textContent = 'Scroll terkunci sementara — wajib pilih Mode Non-VR atau Mode VR Cardboard dulu agar tidak terlewat.';
+        nextBtn.className = 'font-mono-tech text-[11px] font-bold px-3 py-1.5 rounded-full bg-[#EFEDEA] border border-[#DEDBC8] text-[#2F2F32] transition';
+        nextBtn.textContent = 'Pilih salah satu mode untuk lanjut';
+      }
+
+      syncSelectionLabels();
+    }
+
+    function nudgeModeSelection() {
+      const banner = document.getElementById('mode-lock-banner');
+      banner.className = 'flex items-center gap-2 px-3.5 py-2 rounded-[8px] bg-[#FF2875]/10 border border-[#FF2875] text-xs font-mono-tech text-[#18171F]';
+      banner.querySelector('span:first-child').className = 'w-2 h-2 rounded-full bg-[#FF2875] shrink-0';
+      showToast('Pilih Mode Non-VR atau Mode VR Cardboard dulu untuk lanjut');
+    }
+
+    // ==================== THREE.JS 3D CURTAIN + GALLERY CORRIDOR ====================
+    let threeCtx = null;
+
+    function initThreeScene() {
+      const wrap = document.getElementById('webgl-canvas-wrap');
+      if (typeof THREE === 'undefined') {
+        wrap.style.background = '#18171F';
+        return;
+      }
+
+      try {
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#FFFAE7');
+        scene.fog = new THREE.Fog('#FFFAE7', 14, 44);
+
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 1.8, 12.2);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        wrap.innerHTML = '';
+        wrap.appendChild(renderer.domElement);
+
+        // Warm Editorial Gallery Lighting
+        const hemi = new THREE.HemisphereLight('#FFFAE7', '#DEDBC8', 0.95);
+        scene.add(hemi);
+
+        const dir = new THREE.DirectionalLight('#FFFFFF', 0.85);
+        dir.position.set(6, 12, 10);
+        scene.add(dir);
+
+        const rim = new THREE.DirectionalLight('#DAED39', 0.32);
+        rim.position.set(-7, 5, 8);
+        scene.add(rim);
+
+        // Gallery Floor & Architectural Grid
+        const floor = new THREE.Mesh(
+          new THREE.PlaneGeometry(40, 80),
+          new THREE.MeshStandardMaterial({ color: '#EFEDEA', roughness: 0.9 })
+        );
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.set(0, -2.2, -12);
+        scene.add(floor);
+
+        const grid = new THREE.GridHelper(60, 48, '#DEDBC8', '#DEDBC8');
+        grid.position.set(0, -2.18, -12);
+        scene.add(grid);
+
+        // Architectural Portal Arches along -Z
+        const archMat = new THREE.MeshStandardMaterial({ color: '#18171F', roughness: 0.65 });
+        const pillarMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.85 });
+        const limeMat = new THREE.MeshStandardMaterial({ color: '#DAED39', roughness: 0.45 });
+
+        const archZs = [2.5, -6.5, -15.5, -24.5];
+        archZs.forEach((zPos, i) => {
+          const group = new THREE.Group();
+          const leftP = new THREE.Mesh(new THREE.BoxGeometry(0.65, 8.2, 0.8), i % 2 === 0 ? archMat : pillarMat);
+          leftP.position.set(-5.4, 1.9, 0);
+          const rightP = new THREE.Mesh(new THREE.BoxGeometry(0.65, 8.2, 0.8), i % 2 === 0 ? archMat : pillarMat);
+          rightP.position.set(5.4, 1.9, 0);
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(11.45, 0.7, 0.8), archMat);
+          beam.position.set(0, 6.0, 0);
+          const accentStrip = new THREE.Mesh(new THREE.BoxGeometry(10.1, 0.14, 0.86), limeMat);
+          accentStrip.position.set(0, 5.58, 0);
+
+          group.add(leftP, rightP, beam, accentStrip);
+          group.position.z = zPos;
+          scene.add(group);
+        });
+
+        // Floating Gallery Poster Frames along corridor walls
+        const frameColors = ['#2498EF', '#FEAD38', '#8CBA4D', '#FF2875'];
+        for (let i = 0; i < 4; i++) {
+          const z = -1.5 - i * 6.5;
+          [-4.7, 4.7].forEach((x, side) => {
+            const frame = new THREE.Group();
+            const outer = new THREE.Mesh(
+              new THREE.BoxGeometry(0.14, 3.0, 2.3),
+              new THREE.MeshStandardMaterial({ color: '#18171F', roughness: 0.7 })
+            );
+            const inner = new THREE.Mesh(
+              new THREE.BoxGeometry(0.16, 2.55, 1.9),
+              new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.9 })
+            );
+            const art = new THREE.Mesh(
+              new THREE.BoxGeometry(0.18, 1.35, 1.35),
+              new THREE.MeshStandardMaterial({ color: frameColors[(i + side) % frameColors.length], roughness: 0.6 })
+            );
+            frame.add(outer, inner, art);
+            frame.position.set(x, 1.6, z);
+            scene.add(frame);
+          });
+        }
+
+        // Stage 01 Centerpiece Pedestal + Rotating Sculptural Octahedron-Prism
+        const pedestal = new THREE.Mesh(
+          new THREE.BoxGeometry(1.7, 2.1, 1.7),
+          new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.85 })
+        );
+        pedestal.position.set(0, -1.15, -2.5);
+        scene.add(pedestal);
+
+        const heroSculpture = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(0.85, 0),
+          new THREE.MeshStandardMaterial({ color: '#18171F', roughness: 0.4, metalness: 0.15, flatShading: true })
+        );
+        heroSculpture.position.set(0, 1.0, -2.5);
+        scene.add(heroSculpture);
+
+        // Stage 03 Finale 3 Avatar Plinths (Terracotta, Sage, Charcoal)
+        const plinthColors = ['#C86D51', '#738C78', '#2F2F32'];
+        const plinthGroup = new THREE.Group();
+        plinthColors.forEach((hex, idx) => {
+          const x = (idx - 1) * 2.6;
+          const base = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.7, 0.8, 1.1, 8),
+            new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.85 })
+          );
+          base.position.set(x, -1.65, -21.5);
+          const figure = new THREE.Mesh(
+            new THREE.ConeGeometry(0.48, 1.6, 6),
+            new THREE.MeshStandardMaterial({ color: hex, roughness: 0.6, flatShading: true })
+          );
+          figure.position.set(x, -0.3, -21.5);
+          plinthGroup.add(base, figure);
+        });
+        scene.add(plinthGroup);
+
+        // ===== REAL 3D PLEATED CURTAINS (LEFT & RIGHT) =====
+        function buildCurtainPanel(side) {
+          const geo = new THREE.PlaneGeometry(8.0, 12.5, 40, 18);
+          const posAttr = geo.attributes.position;
+          const baseX = new Float32Array(posAttr.count);
+          const baseY = new Float32Array(posAttr.count);
+          for (let i = 0; i < posAttr.count; i++) {
+            baseX[i] = posAttr.getX(i);
+            baseY[i] = posAttr.getY(i);
+          }
+
+          const mat = new THREE.MeshStandardMaterial({
+            color: '#18171F',
+            roughness: 0.78,
+            metalness: 0.08,
+            side: THREE.DoubleSide,
+          });
+          const mesh = new THREE.Mesh(geo, mat);
+
+          // Pistachio Lime vertical trim on inner seam edge
+          const trim = new THREE.Mesh(
+            new THREE.BoxGeometry(0.11, 12.5, 0.45),
+            new THREE.MeshStandardMaterial({ color: '#DAED39', roughness: 0.4 })
+          );
+          trim.position.set(side === 'left' ? 3.96 : -3.96, 0, 0.2);
+          mesh.add(trim);
+
+          return { mesh, geo, baseX, baseY, side };
+        }
+
+        const leftCurtain = buildCurtainPanel('left');
+        const rightCurtain = buildCurtainPanel('right');
+        leftCurtain.mesh.position.set(-3.98, 1.8, 6.4);
+        rightCurtain.mesh.position.set(3.98, 1.8, 6.4);
+        scene.add(leftCurtain.mesh, rightCurtain.mesh);
+
+        // Top Curtain Valance Rod
+        const rod = new THREE.Mesh(
+          new THREE.BoxGeometry(18, 0.55, 0.6),
+          new THREE.MeshStandardMaterial({ color: '#18171F', roughness: 0.5 })
+        );
+        rod.position.set(0, 7.6, 6.55);
+        scene.add(rod);
+
+        function animateCurtainFolds(cObj, time, openAmt) {
+          const pos = cObj.geo.attributes.position;
+          const foldFreq = 2.6 + openAmt * 1.4;
+          const foldAmp = 0.34 + openAmt * 0.22;
+          for (let i = 0; i < pos.count; i++) {
+            const bx = cObj.baseX[i];
+            const by = cObj.baseY[i];
+            const breeze = Math.sin(bx * foldFreq + time * 1.35 + (cObj.side === 'left' ? 0 : 1.5)) * foldAmp;
+            const drape = Math.cos(by * 0.45 - time * 0.9) * 0.07;
+            pos.setZ(i, breeze + drape);
+          }
+          pos.needsUpdate = true;
+          cObj.geo.computeVertexNormals();
+        }
+
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        threeCtx = {
+          scene,
+          camera,
+          renderer,
+          leftCurtain,
+          rightCurtain,
+          heroSculpture,
+          animateCurtainFolds,
+          clock: new THREE.Clock(),
+        };
+      } catch (err) {
+        wrap.style.background = '#18171F';
+      }
+    }
+
+    function applyZoomLayer(el, p, fadeInStart, peakStart, peakEnd, fadeOutEnd, keepVisibleAtEnd) {
+      let opacity = 0;
+      let scale = 0.84;
+
+      if (p < fadeInStart) {
+        opacity = 0;
+        scale = 0.84;
+      } else if (p < peakStart) {
+        const t = smoothstep(fadeInStart, peakStart, p);
+        opacity = t;
+        scale = 0.84 + t * 0.16;
+      } else if (p <= peakEnd || keepVisibleAtEnd) {
+        opacity = 1;
+        scale = 1.0;
+      } else if (p < fadeOutEnd) {
+        const t = smoothstep(peakEnd, fadeOutEnd, p);
+        opacity = 1 - t;
+        scale = 1.0 + t * 0.24; // Zooms past the viewer!
+      } else {
+        opacity = 0;
+        scale = 1.24;
+      }
+
+      el.style.opacity = opacity.toFixed(3);
+      el.style.transform = `scale(${scale.toFixed(4)})`;
+      el.classList.toggle('is-interactive', opacity > 0.55);
+    }
+
+    function updateStageChrome(p) {
+      document.getElementById('top-progress-line').style.width = `${Math.max(4, p * 100).toFixed(1)}%`;
+
+      let stage = 0;
+      if (p >= 0.82) stage = 3;
+      else if (p >= 0.52) stage = 2;
+      else if (p >= 0.22) stage = 1;
+      else stage = 0;
+
+      if (stage !== state.activeStage) {
+        state.activeStage = stage;
+        document.getElementById('hdr-step-code').textContent = STAGE_META[stage].code;
+        document.getElementById('hdr-step-name').textContent = STAGE_META[stage].name;
+
+        document.querySelectorAll('[data-jump-stage].rail-dot').forEach(dot => {
+          const n = Number(dot.getAttribute('data-jump-stage'));
+          dot.className = n === stage
+            ? 'rail-dot w-2 h-7 rounded-full bg-[#18171F]'
+            : 'rail-dot w-2 h-2.5 rounded-full bg-[#DEDBC8] hover:bg-[#2F2F32]';
+        });
+      }
+    }
+
+    function tick() {
+      state.rafId = requestAnimationFrame(tick);
+      if (!state.onboardingVisible) return;
+
+      // Smooth damped interpolation for silky scroll-zoom feel
+      state.smoothProgress += (state.targetProgress - state.smoothProgress) * 0.1;
+      const p = state.smoothProgress;
+
+      // Update 3D scene
+      if (threeCtx) {
+        const t = threeCtx.clock.getElapsedTime();
+        const openAmt = smoothstep(0.01, 0.26, p);
+
+        // Part the 3D curtains outward & gather pleats
+        threeCtx.leftCurtain.mesh.position.x = -3.98 - openAmt * 5.2;
+        threeCtx.rightCurtain.mesh.position.x = 3.98 + openAmt * 5.2;
+        threeCtx.leftCurtain.mesh.scale.x = 1.0 - openAmt * 0.56;
+        threeCtx.rightCurtain.mesh.scale.x = 1.0 - openAmt * 0.56;
+
+        threeCtx.animateCurtainFolds(threeCtx.leftCurtain, t, openAmt);
+        threeCtx.animateCurtainFolds(threeCtx.rightCurtain, t, openAmt);
+
+        // Continuous Z-axis camera zoom-in through the gallery corridor
+        threeCtx.camera.position.z = 12.2 - p * 31.5;
+        threeCtx.camera.position.y = 1.8 - Math.sin(p * Math.PI) * 0.35;
+        threeCtx.camera.lookAt(0, 1.4, threeCtx.camera.position.z - 12);
+
+        threeCtx.heroSculpture.rotation.y = t * 0.55;
+        threeCtx.heroSculpture.rotation.x = Math.sin(t * 0.4) * 0.15;
+
+        threeCtx.renderer.render(threeCtx.scene, threeCtx.camera);
+      }
+
+      // Synchronized HTML Zoom-In Layers
+      applyZoomLayer(document.getElementById('layer-0'), p, -0.1, 0.0, 0.08, 0.21, false);
+      applyZoomLayer(document.getElementById('layer-1'), p, 0.20, 0.30, 0.42, 0.54, false);
+      applyZoomLayer(document.getElementById('layer-2'), p, 0.52, 0.62, 0.74, 0.84, false);
+      applyZoomLayer(document.getElementById('layer-3'), p, 0.82, 0.92, 1.0, 1.2, true);
+
+      updateStageChrome(p);
+    }
+
+    const STAGE2_LOCK_RATIO = 0.68;
+
+    function jumpToStage(stageIdx) {
+      if (stageIdx >= 3 && !state.selectedMode) {
+        nudgeModeSelection();
+        stageIdx = 2;
+      }
+      const driver = document.getElementById('onboarding-scroll-driver');
+      const maxScroll = driver.scrollHeight - driver.clientHeight;
+      const targetRatio = STAGE_META[stageIdx]?.scrollTarget ?? 0;
+      driver.scrollTo({ top: targetRatio * maxScroll, behavior: 'smooth' });
+    }
+
+    function showView(viewId) {
+      state.onboardingVisible = viewId === 'view-onboarding';
+      ['view-onboarding', 'view-loading', 'view-home'].forEach(id => {
+        document.getElementById(id).classList.toggle('hidden', id !== viewId);
+      });
+    }
+
+    function startLoadingFlow() {
+      if (state.loadTimer) clearInterval(state.loadTimer);
+      safeSetStorage(STORAGE_KEY, 'completed');
+      showView('view-loading');
+      state.loadPercent = 0;
+
+      const pctEl = document.getElementById('load-pct');
+      const barEl = document.getElementById('load-bar-fill');
+      const stageEl = document.getElementById('load-stage-text');
+      const chkB = document.getElementById('chk-building');
+      const chkA = document.getElementById('chk-avatars');
+      const chkW = document.getElementById('chk-works');
+
+      [chkB, chkA, chkW].forEach(el => {
+        el.className = 'bg-[#EFEDEA] border border-[#DEDBC8] rounded-[8px] p-2.5 text-center text-[#2F2F32]';
+      });
+      pctEl.textContent = '0%';
+      barEl.style.width = '0%';
+      stageEl.textContent = 'Mengambil daftar karya Tayang...';
+
+      state.loadTimer = setInterval(() => {
+        state.loadPercent = Math.min(100, state.loadPercent + 5);
+        pctEl.textContent = state.loadPercent + '%';
+        barEl.style.width = state.loadPercent + '%';
+
+        if (state.loadPercent >= 20) stageEl.textContent = 'Mengunduh gedung museum_layout_c.glb...';
+        if (state.loadPercent >= 45) {
+          chkB.className = 'bg-[#DAED39] border border-[#18171F]/20 rounded-[8px] p-2.5 text-center text-[#18171F] font-bold';
+          stageEl.textContent = 'Menyiapkan 3 karakter avatar rigged (.glb)...';
+        }
+        if (state.loadPercent >= 75) {
+          chkA.className = 'bg-[#DAED39] border border-[#18171F]/20 rounded-[8px] p-2.5 text-center text-[#18171F] font-bold';
+          stageEl.textContent = 'Memuat karya Tayang & poster area awal...';
+        }
+        if (state.loadPercent >= 100) {
+          chkW.className = 'bg-[#DAED39] border border-[#18171F]/20 rounded-[8px] p-2.5 text-center text-[#18171F] font-bold';
+          stageEl.textContent = 'Aset kritis 100% siap — memasuki ruang pameran.';
+          clearInterval(state.loadTimer);
+          state.loadTimer = null;
+          setTimeout(() => {
+            showView('view-home');
+            showToast('Tirai 3D selesai · Tersimpan di localStorage');
+          }, 550);
+        }
+      }, 95);
+    }
+
+    function skipToHome() {
+      if (state.loadTimer) clearInterval(state.loadTimer);
+      safeSetStorage(STORAGE_KEY, 'completed');
+      showView('view-home');
+      showToast('Onboarding dilewati · Tersimpan di localStorage');
+    }
+
+    function replayOnboarding() {
+      if (state.loadTimer) clearInterval(state.loadTimer);
+      safeRemoveStorage(STORAGE_KEY);
+      showView('view-onboarding');
+      const driver = document.getElementById('onboarding-scroll-driver');
+      driver.scrollTo({ top: 0, behavior: 'auto' });
+      state.selectedMode = null;
+      updateModeCards();
+      state.targetProgress = 0;
+      state.smoothProgress = 0;
+      updateStageChrome(0);
+      showToast('localStorage di-reset · Scroll untuk membuka tirai 3D');
+    }
+
+    // Bind Scroll Driver
+    const scrollDriver = document.getElementById('onboarding-scroll-driver');
+    let lastNudgeAt = 0;
+    scrollDriver.addEventListener('scroll', () => {
+      const maxScroll = scrollDriver.scrollHeight - scrollDriver.clientHeight;
+      if (maxScroll <= 0) {
+        state.targetProgress = 0;
+        return;
+      }
+      let ratio = clamp(scrollDriver.scrollTop / maxScroll, 0, 1);
+      if (!state.selectedMode && ratio > STAGE2_LOCK_RATIO) {
+        scrollDriver.scrollTop = STAGE2_LOCK_RATIO * maxScroll;
+        ratio = STAGE2_LOCK_RATIO;
+        const now = Date.now();
+        if (now - lastNudgeAt > 1400) {
+          lastNudgeAt = now;
+          nudgeModeSelection();
+        }
+      }
+      state.targetProgress = ratio;
+    }, { passive: true });
+
+    // Forward wheel events on interactive overlay cards to scrollDriver so scroll never gets stuck
+    document.querySelectorAll('.zoom-layer').forEach(layer => {
+      layer.addEventListener('wheel', (e) => {
+        scrollDriver.scrollTop += e.deltaY;
+      }, { passive: true });
+    });
+
+    // Jump buttons
+    document.querySelectorAll('[data-jump-stage]').forEach(btn => {
+      btn.addEventListener('click', () => jumpToStage(Number(btn.getAttribute('data-jump-stage'))));
+    });
+
+    // Mode picks
+    document.querySelectorAll('[data-mode-pick]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.selectedMode = btn.getAttribute('data-mode-pick');
+        updateModeCards();
+      });
+    });
+
+    // Controls
+    document.getElementById('btn-skip-onboarding').addEventListener('click', skipToHome);
+    document.getElementById('btn-start-tour').addEventListener('click', startLoadingFlow);
+    document.getElementById('btn-cancel-loading').addEventListener('click', skipToHome);
+    document.getElementById('btn-replay-onboarding').addEventListener('click', replayOnboarding);
+    document.getElementById('btn-home-replay').addEventListener('click', replayOnboarding);
+    document.getElementById('btn-home-start-tour').addEventListener('click', startLoadingFlow);
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      if (!state.onboardingVisible) return;
+      if (e.key === 'Escape') {
+        skipToHome();
+      } else if ((e.key === 'ArrowDown' || e.key === 'PageDown') && state.activeStage < 3) {
+        e.preventDefault();
+        jumpToStage(state.activeStage + 1);
+      } else if ((e.key === 'ArrowUp' || e.key === 'PageUp') && state.activeStage > 0) {
+        e.preventDefault();
+        jumpToStage(state.activeStage - 1);
+      }
+    });
+
+    // Init
+    renderAvatars();
+    updateModeCards();
+    initThreeScene();
+    tick();
+  </script>
+</body>
+</html>

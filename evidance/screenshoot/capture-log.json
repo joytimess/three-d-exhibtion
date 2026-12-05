@@ -1,0 +1,162 @@
+[
+  {
+    "viewport": "desktop",
+    "name": "01-home",
+    "route": "/",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": [
+      "[error] Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "[warning] [.WebGL-0x23ac0060ac00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[warning] [.WebGL-0x23ac0060ac00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[warning] [.WebGL-0x23ac0060ac00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[warning] [.WebGL-0x23ac0060ac00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+    ]
+  },
+  {
+    "viewport": "desktop",
+    "name": "02-login",
+    "route": "/login",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/login",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  },
+  {
+    "viewport": "desktop",
+    "name": "03-exhibition",
+    "route": "/exhibition",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/exhibition",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  },
+  {
+    "viewport": "desktop",
+    "name": "04-exhibition-bad-booth",
+    "route": "/exhibition?booth=00000000-0000-0000-0000-000000000000",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/exhibition?booth=00000000-0000-0000-0000-000000000000",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  },
+  {
+    "viewport": "desktop",
+    "name": "05-admin-curation-anon",
+    "route": "/admin/curation",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/login?next=/admin/curation",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  },
+  {
+    "viewport": "desktop",
+    "name": "06-dashboard-upload-anon",
+    "route": "/dashboard/upload",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/login?next=/dashboard/upload",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  },
+  {
+    "viewport": "desktop",
+    "name": "07-auth-callback-no-code",
+    "route": "/auth/callback",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/login?error=auth_callback_failed",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  },
+  {
+    "viewport": "mobile",
+    "name": "01-home",
+    "route": "/",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  },
+  {
+    "viewport": "mobile",
+    "name": "02-login",
+    "route": "/login",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/login",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  },
+  {
+    "viewport": "mobile",
+    "name": "03-exhibition",
+    "route": "/exhibition",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/exhibition",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  },
+  {
+    "viewport": "mobile",
+    "name": "04-exhibition-bad-booth",
+    "route": "/exhibition?booth=00000000-0000-0000-0000-000000000000",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/exhibition?booth=00000000-0000-0000-0000-000000000000",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  },
+  {
+    "viewport": "mobile",
+    "name": "05-admin-curation-anon",
+    "route": "/admin/curation",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/login?next=/admin/curation",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  },
+  {
+    "viewport": "mobile",
+    "name": "06-dashboard-upload-anon",
+    "route": "/dashboard/upload",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/login?next=/dashboard/upload",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  },
+  {
+    "viewport": "mobile",
+    "name": "07-auth-callback-no-code",
+    "route": "/auth/callback",
+    "status": 200,
+    "finalUrl": "http://localhost:3100/login?error=auth_callback_failed",
+    "err": null,
+    "pageErrors": [],
+    "failedResponses": [],
+    "consoleErrors": []
+  }
+]
