@@ -16,6 +16,23 @@ export const MAX_POSTER_BYTES = 3 * 1024 * 1024;
 
 export const STORAGE_BUCKET = 'exhibition-assets' as const;
 
+export const MUSEUM_LAYOUT_URL =
+  '/models/architecture/museum_layout_c.glb' as const;
+
+export const AVATAR_MODEL_URLS = {
+  terracotta: '/models/avatars/avatar_01_terracotta.glb',
+  sage: '/models/avatars/avatar_02_sage.glb',
+  charcoal: '/models/avatars/avatar_03_charcoal.glb',
+} as const;
+
+export const AVATAR_CLIPS = ['Idle', 'Walk', 'Sitting'] as const;
+export const AVATAR_SEAT_HEIGHT_M = 0.45 as const;
+
+export const LAYOUT_C_SPAWN = {
+  position: [0, STANDING_EYE_HEIGHT, -18] as const,
+  yaw: Math.PI,
+} as const;
+
 export const BLENDER_NODE_NAMES = {
   slotModels: [
     'Slot_Model_01',
