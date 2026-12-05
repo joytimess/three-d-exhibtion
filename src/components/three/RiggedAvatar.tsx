@@ -3,13 +3,14 @@
 import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { Text, useGLTF } from '@react-three/drei';
+import { Billboard, Text, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { THEME_HEX } from '@/lib/constants/theme';
 import {
   AVATAR_CROSSFADE_S,
   avatarRootY,
   clipForState,
+  resolveRemoteAvatarTarget,
   stepAvatarTransformInPlace,
   type AvatarClipName,
   type AvatarTransform,
@@ -17,6 +18,8 @@ import {
 import { resolveAvatarPreset } from '@/lib/multiplayer/avatarPresets';
 import type { AvatarState } from '@/lib/multiplayer/protocol';
 import { clampFrameDelta } from '@/lib/three/rpm';
+import { chatBubbleAnchorY, nametagAnchorY } from '@/lib/three/bubbleTexture';
+import { useExhibitionStore } from '@/stores/exhibitionStore';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { ChatBubble3D } from './ChatBubble3D';
 
@@ -122,6 +125,10 @@ function RiggedAvatarInner({ playerId }: RiggedAvatarProps): React.JSX.Element |
   const activeBubble = useMultiplayerStore(
     (s) => s.remotePlayers[playerId]?.activeBubble ?? null
   );
+  // A selector, so the component re-renders only when the state changes, not every frame.
+  const avatarState = useMultiplayerStore(
+    (s) => s.remotePlayers[playerId]?.pose.state ?? 'idle'
+  );
 
   useFrame((_, rawDelta) => {
     const player = useMultiplayerStore.getState().remotePlayers[playerId];
@@ -129,11 +136,12 @@ function RiggedAvatarInner({ playerId }: RiggedAvatarProps): React.JSX.Element |
     if (!player || !group) return;
 
     const dt = clampFrameDelta(rawDelta);
-    const target = targetTransformRef.current;
-    target.x = player.pose.x;
-    target.y = player.pose.y;
-    target.z = player.pose.z;
-    target.yaw = player.pose.yaw;
+    const registry = useExhibitionStore.getState().layoutRegistry;
+    const target = resolveRemoteAvatarTarget(
+      player.pose,
+      registry?.seats ?? null,
+      targetTransformRef.current
+    );
 
     const curr = currentTransformRef.current;
     stepAvatarTransformInPlace(curr, target, dt);
@@ -164,22 +172,23 @@ function RiggedAvatarInner({ playerId }: RiggedAvatarProps): React.JSX.Element |
     >
       <primitive object={rig.root} />
 
-      <Suspense fallback={null}>
-        <Text
-          position={[0, 1.95, 0]}
-          fontSize={0.14}
-          color={THEME_HEX.ink}
-          outlineWidth={0.015}
-          outlineColor={THEME_HEX.canvas}
-          anchorX="center"
-          anchorY="middle"
-        >
-          {nickname}
-        </Text>
-      </Suspense>
+      <Billboard position={[0, nametagAnchorY(avatarState), 0]}>
+        <Suspense fallback={null}>
+          <Text
+            fontSize={0.14}
+            color={THEME_HEX.ink}
+            outlineWidth={0.015}
+            outlineColor={THEME_HEX.canvas}
+            anchorX="center"
+            anchorY="middle"
+          >
+            {nickname}
+          </Text>
+        </Suspense>
+      </Billboard>
 
       {activeBubble && (
-        <group position={[0, 2.35, 0]}>
+        <group position={[0, chatBubbleAnchorY(avatarState), 0]}>
           <ChatBubble3D
             senderName={nickname}
             bubble={activeBubble}

@@ -2,8 +2,26 @@ import * as THREE from 'three';
 import {
   sanitizeChatText,
   sanitizeNickname,
+  type AvatarState,
 } from '@/lib/multiplayer/protocol';
 import { disposeMaterial, disposeTexture } from '@/lib/three/dispose';
+
+/** Nametag height above the avatar root, in metres. */
+export const NAMETAG_ANCHOR_Y_STANDING_M = 1.92;
+/** Seated avatars are about 0.44 m shorter, so the nametag drops with them. */
+export const NAMETAG_ANCHOR_Y_SITTING_M = 1.48;
+/** The chat bubble sits this far above its nametag. */
+export const CHAT_BUBBLE_GAP_ABOVE_TAG_M = 0.4;
+
+export function nametagAnchorY(state: AvatarState): number {
+  return state === 'sitting'
+    ? NAMETAG_ANCHOR_Y_SITTING_M
+    : NAMETAG_ANCHOR_Y_STANDING_M;
+}
+
+export function chatBubbleAnchorY(state: AvatarState): number {
+  return nametagAnchorY(state) + CHAT_BUBBLE_GAP_ABOVE_TAG_M;
+}
 
 export interface BubbleCanvasTextureResult {
   texture: THREE.CanvasTexture;

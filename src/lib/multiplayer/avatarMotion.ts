@@ -1,4 +1,10 @@
-import type { AvatarState } from '@/lib/multiplayer/protocol';
+import type {
+  AvatarState,
+  PlayerPosePayload,
+} from '@/lib/multiplayer/protocol';
+import { isSeatNodeId, type SeatNodeId } from '@/lib/three/layoutCContract';
+import type { SeatAnchorC } from '@/lib/three/layoutCRegistry';
+import { resolveSeatFacingYaw } from '@/lib/three/seatFlow';
 import { clampFrameDelta } from '@/lib/three/rpm';
 
 export interface AvatarTransform {
@@ -54,6 +60,38 @@ export function clipForState(state: AvatarState): AvatarClipName {
   if (state === 'walking') return 'Walk';
   if (state === 'sitting') return 'Sitting';
   return 'Idle';
+}
+
+/**
+ * Where a remote avatar stands or sits, in camera-convention yaw (RiggedAvatar
+ * adds PI for the model's +Z facing). A seated avatar snaps to its seat node,
+ * on the floor, facing the seat. Anything else, or an unknown seat, uses the
+ * broadcast pose with y = 0.
+ */
+export function resolveRemoteAvatarTarget(
+  pose: Pick<PlayerPosePayload, 'x' | 'z' | 'yaw' | 'state' | 'seatId'>,
+  seats: Readonly<Record<SeatNodeId, SeatAnchorC>> | null,
+  out: AvatarTransform
+): AvatarTransform {
+  const seatId = pose.seatId;
+  const seat =
+    pose.state === 'sitting' && seats && seatId && isSeatNodeId(seatId)
+      ? seats[seatId]
+      : undefined;
+
+  if (seat) {
+    out.x = seat.position[0];
+    out.y = 0;
+    out.z = seat.position[2];
+    out.yaw = resolveSeatFacingYaw(seat);
+    return out;
+  }
+
+  out.x = pose.x;
+  out.y = 0;
+  out.z = pose.z;
+  out.yaw = pose.yaw;
+  return out;
 }
 
 export function avatarRootY(_state: AvatarState): number {

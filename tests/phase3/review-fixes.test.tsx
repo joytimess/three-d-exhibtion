@@ -30,6 +30,9 @@ vi.mock('@react-three/drei', () => ({
     children?: React.ReactNode;
     [key: string]: unknown;
   }) => React.createElement('div', { 'data-testid': 'avatar-nameplate', ...props }, children),
+  // Billboard only re-orients its children toward the camera; a fragment keeps the DOM unchanged.
+  Billboard: ({ children }: { children?: React.ReactNode }) =>
+    React.createElement(React.Fragment, null, children),
 }));
 
 function createMockSupabase() {
