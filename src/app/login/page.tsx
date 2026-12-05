@@ -3,126 +3,104 @@
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Banner } from '@/components/ui/Banner';
+import { Button } from '@/components/ui/Button';
+import { getAdminSession } from '@/lib/auth/admin';
 import { createBrowserSupabaseClient } from '@/lib/supabase/client';
+import { getSafeRedirectPath } from '@/lib/supabase/redirect';
 
-type AuthMode = 'signin' | 'signup';
+function mapSignInError(rawMessage: string): string {
+  if (/invalid login credentials/i.test(rawMessage)) {
+    return 'Email atau kata sandi salah.';
+  }
+  return 'Gagal masuk. Periksa koneksi Anda lalu coba lagi.';
+}
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackError =
-    searchParams.get('error') === 'auth_callback_failed'
-      ? 'Tautan verifikasi tidak valid atau sudah kedaluwarsa. Silakan masuk kembali.'
-      : null;
+  const nextPath = getSafeRedirectPath(searchParams.get('next'), '/dashboard');
+  const reasonParam = searchParams.get('reason');
+  const errorParam = searchParams.get('error');
 
-  const [mode, setMode] = useState<AuthMode>('signin');
-  const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [errorMessage, setErrorMessage] = useState<string | null>(callbackError);
-  const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const contextBanner =
+    errorMessage !== null
+      ? { tone: 'danger' as const, text: errorMessage }
+      : errorParam === 'auth_callback_failed'
+        ? {
+            tone: 'danger' as const,
+            text: 'Tautan verifikasi tidak valid atau sudah kedaluwarsa. Silakan masuk kembali.',
+          }
+        : reasonParam === 'auth_required'
+          ? {
+              tone: 'info' as const,
+              text: 'Masuk sebagai Admin untuk membuka Dashboard.',
+            }
+          : null;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
-    setInfoMessage(null);
     setIsSubmitting(true);
 
     try {
       const supabase = createBrowserSupabaseClient();
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
 
-      if (mode === 'signin') {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-
-        if (error) {
-          setErrorMessage(error.message);
-          return;
-        }
-
-        router.push('/exhibition');
-        router.refresh();
-      } else {
-        const trimmedName = displayName.trim();
-        if (!trimmedName) {
-          setErrorMessage('Nama tampilan wajib diisi.');
-          return;
-        }
-
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: {
-            emailRedirectTo: `${window.location.origin}/auth/callback`,
-            data: {
-              display_name: trimmedName,
-            },
-          },
-        });
-
-        if (error) {
-          setErrorMessage(error.message);
-          return;
-        }
-
-        if (data.session) {
-          router.push('/exhibition');
-          router.refresh();
-        } else {
-          setInfoMessage(
-            'Pendaftaran berhasil. Periksa email Anda untuk konfirmasi akun sebelum masuk.'
-          );
-        }
+      if (error) {
+        setErrorMessage(mapSignInError(error.message));
+        return;
       }
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Terjadi kesalahan saat autentikasi.'
-      );
+
+      const session = await getAdminSession(supabase);
+      if (session.status !== 'admin') {
+        await supabase.auth.signOut();
+        setErrorMessage('Akun ini tidak memiliki akses Admin.');
+        return;
+      }
+
+      router.replace(nextPath);
+      router.refresh();
+    } catch {
+      setErrorMessage('Gagal masuk. Periksa koneksi Anda lalu coba lagi.');
     } finally {
       setIsSubmitting(false);
     }
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
-      <div className="rounded-2xl border border-line bg-surface p-8 shadow-xl">
-        <h1 className="font-display text-2xl font-bold uppercase text-ink">
-          {mode === 'signin' ? 'Masuk Exhibitor / Admin' : 'Daftar Akun Exhibitor'}
+    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center bg-canvas px-6 py-12 text-ink">
+      <div className="rounded-2xl border border-line bg-surface p-8 shadow-sm">
+        <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-soft">
+          Akses Kurator · Pameran 3D
+        </p>
+        <h1 className="mt-2 font-display text-3xl font-bold uppercase tracking-tight text-ink">
+          Masuk Admin Pameran
         </h1>
-        <p className="mt-2 text-sm text-ink-soft">
-          {mode === 'signin'
-            ? 'Gunakan akun Supabase Anda untuk mengunggah karya 3D atau kurasi pameran.'
-            : 'Buat akun exhibitor untuk mengunggah model .glb dan poster pameran.'}
+        <p className="mt-1.5 text-sm text-ink-soft">
+          Khusus kurator dan pengelola pameran.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          {mode === 'signup' && (
-            <div>
-              <label
-                htmlFor="display-name"
-                className="block text-sm font-medium text-slate-200"
-              >
-                Nama Tampilan
-              </label>
-              <input
-                id="display-name"
-                type="text"
-                required
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Nama Studio / Kontributor"
-                className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
-              />
-            </div>
-          )}
+        {contextBanner && (
+          <div className="mt-5">
+            <Banner tone={contextBanner.tone}>{contextBanner.text}</Banner>
+          </div>
+        )}
 
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
             <label
               htmlFor="email"
-              className="block text-sm font-medium text-slate-200"
+              className="block font-mono text-xs font-bold uppercase tracking-wider text-ink"
             >
               Email
             </label>
@@ -133,91 +111,60 @@ function LoginForm() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="nama@contoh.com"
-              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+              placeholder="admin@museum.id"
+              className="mt-1.5 w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-soft/50 focus:border-ink focus:outline-none focus:ring-2 focus:ring-accent"
             />
           </div>
 
           <div>
             <label
               htmlFor="password"
-              className="block text-sm font-medium text-slate-200"
+              className="block font-mono text-xs font-bold uppercase tracking-wider text-ink"
             >
-              Password
+              Kata Sandi
             </label>
-            <input
-              id="password"
-              type="password"
-              required
-              minLength={6}
-              autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimal 6 karakter"
-              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
-            />
+            <div className="relative mt-1.5">
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan kata sandi"
+                className="w-full rounded-lg border border-line bg-canvas py-2.5 pl-3.5 pr-16 text-sm text-ink placeholder:text-ink-soft/50 focus:border-ink focus:outline-none focus:ring-2 focus:ring-accent"
+              />
+              <button
+                type="button"
+                aria-label={
+                  showPassword
+                    ? 'Sembunyikan kata sandi'
+                    : 'Tampilkan kata sandi'
+                }
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-line bg-surface px-2 py-1 font-mono text-[11px] font-bold text-ink-soft transition hover:border-ink hover:text-ink"
+              >
+                {showPassword ? 'Tutup' : 'Lihat'}
+              </button>
+            </div>
           </div>
 
-          {errorMessage && (
-            <div
-              role="alert"
-              className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200"
-            >
-              {errorMessage}
-            </div>
-          )}
-
-          {infoMessage && (
-            <div
-              role="status"
-              className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200"
-            >
-              {infoMessage}
-            </div>
-          )}
-
-          <button
+          <Button
             type="submit"
+            variant="primary"
             disabled={isSubmitting}
-            className="w-full rounded-lg bg-ink px-4 py-2.5 text-sm font-semibold text-canvas transition hover:bg-ink-soft disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full"
           >
-            {isSubmitting
-              ? 'Memproses...'
-              : mode === 'signin'
-                ? 'Masuk'
-                : 'Daftar'}
-          </button>
+            {isSubmitting ? 'Memproses...' : 'Masuk'}
+          </Button>
         </form>
 
-        <div className="mt-6 flex items-center justify-between text-sm text-slate-400">
-          {mode === 'signin' ? (
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signup');
-                setErrorMessage(null);
-                setInfoMessage(null);
-              }}
-              className="text-ink underline hover:text-ink-soft"
-            >
-              Daftar akun baru
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signin');
-                setErrorMessage(null);
-                setInfoMessage(null);
-              }}
-              className="text-ink underline hover:text-ink-soft"
-            >
-              Sudah punya akun? Masuk
-            </button>
-          )}
-
-          <Link href="/" className="hover:text-slate-200">
-            Kembali
+        <div className="mt-6 border-t border-line pt-4 text-center">
+          <Link
+            href="/"
+            className="font-mono text-xs font-bold text-ink-soft underline-offset-4 hover:text-ink hover:underline"
+          >
+            Kembali ke Beranda
           </Link>
         </div>
       </div>
