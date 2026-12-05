@@ -1,18 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
-import { act, render } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import * as disposeModule from '@/lib/three/dispose';
+import { createClearDaySkyMaterial } from '@/lib/three/clearDaySky';
 
-const { frameCallbacks, loadCallbacks } = vi.hoisted(() => ({
+const { frameCallbacks } = vi.hoisted(() => ({
   frameCallbacks: [] as Array<(state: { camera: THREE.Camera }, dt: number) => void>,
-  loadCallbacks: [] as Array<{
-    url: string;
-    onLoad?: (tex: THREE.Texture) => void;
-    onError?: (err: unknown) => void;
-  }>,
 }));
 
 vi.mock('@react-three/fiber', () => ({
@@ -21,78 +16,60 @@ vi.mock('@react-three/fiber', () => ({
   },
 }));
 
-import {
-  DEFAULT_SKYBOX_URL,
-  WindowSkybox,
-} from '@/components/three/WindowSkybox';
+import { WindowSkybox } from '@/components/three/WindowSkybox';
 
-describe('Phase 5 Task 3: WindowSkybox 360 WebP & GPU dispose (FR-014)', () => {
+// Layout C FR-01: the 360 WebP skybox was replaced by a procedural clear-day
+// sky (Plan 01 Task 5). These cases replace the old texture-loading assertions.
+describe('Layout C: WindowSkybox procedural clear-day sky (replaces 360 WebP)', () => {
   beforeEach(() => {
     frameCallbacks.length = 0;
-    loadCallbacks.length = 0;
     vi.restoreAllMocks();
   });
 
-  it('ships public/textures/skybox-360.webp as a valid non-empty WebP asset', () => {
-    expect(DEFAULT_SKYBOX_URL).toBe('/textures/skybox-360.webp');
-    const filePath = path.resolve(process.cwd(), 'public/textures/skybox-360.webp');
-    expect(fs.existsSync(filePath)).toBe(true);
-    const buf = fs.readFileSync(filePath);
-    expect(buf.length).toBeGreaterThan(1024);
-    // RIFF....WEBP magic header
-    expect(buf.subarray(0, 4).toString('ascii')).toBe('RIFF');
-    expect(buf.subarray(8, 12).toString('ascii')).toBe('WEBP');
-  });
-
-  it('loads equirectangular WebP with SRGBColorSpace and calls disposeTexture on unmount (Review Focus #4)', () => {
-    const loadSpy = vi
-      .spyOn(THREE.TextureLoader.prototype, 'load')
-      .mockImplementation((url, onLoad, _onProgress, onError) => {
-        const tex = new THREE.Texture();
-        loadCallbacks.push({ url, onLoad, onError });
-        onLoad?.(tex);
-        return tex;
-      });
-    const disposeTexSpy = vi.spyOn(disposeModule, 'disposeTexture');
-
+  it('renders without props and never loads a texture', () => {
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load');
     const { container, unmount } = render(React.createElement(WindowSkybox));
 
-    expect(loadSpy).toHaveBeenCalledTimes(1);
-    expect(loadCallbacks[0].url).toBe(DEFAULT_SKYBOX_URL);
-
-    const mesh = container.querySelector('[name="Window_Skybox_360"]');
-    expect(mesh).not.toBeNull();
-
-    // Verify loaded texture has SRGBColorSpace before unmount
-    const loadedTex = loadSpy.mock.results[0].value as THREE.Texture;
-    expect(loadedTex.colorSpace).toBe(THREE.SRGBColorSpace);
-
+    expect(loadSpy).not.toHaveBeenCalled();
+    expect(
+      container.querySelector('[name="Window_Skybox_ClearDay"]')
+    ).not.toBeNull();
     unmount();
-
-    expect(disposeTexSpy).toHaveBeenCalledWith(loadedTex);
   });
 
-  it('disposes late-resolving skybox texture if unmounted before load completes', () => {
-    let pendingOnLoad: ((tex: THREE.Texture) => void) | undefined;
-    vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementation(
-      (_url, onLoad) => {
-        pendingOnLoad = onLoad;
-        return new THREE.Texture();
-      }
-    );
-    const disposeTexSpy = vi.spyOn(disposeModule, 'disposeTexture');
+  it('material is vertex-colored, untoned, BackSide and does not write depth', () => {
+    const material = createClearDaySkyMaterial();
+    expect(material.vertexColors).toBe(true);
+    expect(material.toneMapped).toBe(false);
+    expect(material.side).toBe(THREE.BackSide);
+    expect(material.depthWrite).toBe(false);
+    material.dispose();
+  });
 
-    const { unmount } = render(
-      React.createElement(WindowSkybox, { textureUrl: '/textures/custom.webp' })
-    );
+  it('disposes geometry and material on unmount', () => {
+    const geometryDispose = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose');
+    const materialDispose = vi.spyOn(THREE.Material.prototype, 'dispose');
+    const { unmount } = render(React.createElement(WindowSkybox));
 
     unmount();
 
-    const lateTex = new THREE.Texture();
-    act(() => {
-      pendingOnLoad?.(lateTex);
-    });
+    expect(geometryDispose).toHaveBeenCalled();
+    expect(materialDispose).toHaveBeenCalled();
+  });
 
-    expect(disposeTexSpy).toHaveBeenCalledWith(lateTex);
+  it('ships no night mode in the component source', () => {
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/three/WindowSkybox.tsx'),
+      'utf8'
+    );
+    expect(src).not.toMatch(/night|malam/i);
+  });
+
+  it('keeps the old 360 WebP asset out of the code path', () => {
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/three/WindowSkybox.tsx'),
+      'utf8'
+    );
+    expect(src).not.toMatch(/skybox-360|TextureLoader/);
   });
 });

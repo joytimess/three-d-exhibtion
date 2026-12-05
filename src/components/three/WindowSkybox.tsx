@@ -1,65 +1,36 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { disposeTexture } from '@/lib/three/dispose';
-
-export const DEFAULT_SKYBOX_URL = '/textures/skybox-360.webp' as const;
-
-export interface WindowSkyboxProps {
-  textureUrl?: string;
-}
+import {
+  buildClearDaySkyGeometry,
+  CLEAR_DAY_SKY_RADIUS_M,
+  createClearDaySkyMaterial,
+} from '@/lib/three/clearDaySky';
 
 const NOOP_RAYCAST = () => {};
 
-export function WindowSkybox({
-  textureUrl = DEFAULT_SKYBOX_URL,
-}: WindowSkyboxProps): React.JSX.Element {
+/**
+ * Permanent clear-day sky dome. Procedural, no texture, centred on the camera
+ * so galleries beyond the sphere radius never clip outside it.
+ */
+export function WindowSkybox(): React.JSX.Element {
   const meshRef = useRef<THREE.Mesh>(null);
-  const [texture, setTexture] = useState<THREE.Texture | null>(null);
+  const geometry = useMemo(
+    () => buildClearDaySkyGeometry(CLEAR_DAY_SKY_RADIUS_M),
+    []
+  );
+  const material = useMemo(() => createClearDaySkyMaterial(), []);
 
   useEffect(() => {
-    if (!textureUrl || typeof window === 'undefined') {
-      return;
-    }
-
-    let cancelled = false;
-    let activeTexture: THREE.Texture | null = null;
-    const loader = new THREE.TextureLoader();
-
-    loader.load(
-      textureUrl,
-      (loaded) => {
-        if (cancelled) {
-          disposeTexture(loaded);
-          return;
-        }
-        loaded.colorSpace = THREE.SRGBColorSpace;
-        loaded.mapping = THREE.EquirectangularReflectionMapping;
-        loaded.needsUpdate = true;
-        activeTexture = loaded;
-        setTexture(loaded);
-      },
-      undefined,
-      () => {
-        if (!cancelled) {
-          setTexture(null);
-        }
-      }
-    );
-
     return () => {
-      cancelled = true;
-      if (activeTexture) {
-        disposeTexture(activeTexture);
-        activeTexture = null;
-      }
-      setTexture(null);
+      geometry.dispose();
+      material.dispose();
     };
-  }, [textureUrl]);
+  }, [geometry, material]);
 
-  // Keep skybox centered on camera (zero allocations) so auto-expand galleries > 120m never clip outside
+  // Zero allocations per frame: reuse the mesh position vector.
   useFrame((state) => {
     const mesh = meshRef.current;
     if (mesh && mesh.position && state.camera?.position) {
@@ -70,28 +41,12 @@ export function WindowSkybox({
   return (
     <mesh
       ref={meshRef}
-      name="Window_Skybox_360"
+      name="Window_Skybox_ClearDay"
       frustumCulled={false}
       renderOrder={-10}
       raycast={NOOP_RAYCAST}
-    >
-      <sphereGeometry args={[120, 24, 16]} />
-      {texture ? (
-        <meshBasicMaterial
-          key={`skybox-tex-${texture.uuid}`}
-          map={texture}
-          side={THREE.BackSide}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      ) : (
-        <meshBasicMaterial
-          key="skybox-fallback"
-          color="#1e3a5f"
-          side={THREE.BackSide}
-          depthWrite={false}
-        />
-      )}
-    </mesh>
+      geometry={geometry}
+      material={material}
+    />
   );
 }
