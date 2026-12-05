@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import { resolveInspectableBooth } from '@/lib/exhibition/heroExhibit';
 import { useExhibitionStore } from '@/stores/exhibitionStore';
 import { CategoryBadge } from './CategoryBadge';
 
@@ -29,7 +30,7 @@ export function Inspect3DModal(): React.JSX.Element | null {
 
   const booth =
     activeModal === 'inspect3d'
-      ? booths.find((b) => b.id === selectedBoothId) ?? null
+      ? resolveInspectableBooth(selectedBoothId, booths)
       : null;
 
   useEffect(() => {

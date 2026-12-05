@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
+import { resolveInspectableBooth } from '@/lib/exhibition/heroExhibit';
 import { useExhibitionStore } from '@/stores/exhibitionStore';
 import { CategoryBadge } from './CategoryBadge';
 
@@ -12,7 +13,7 @@ export function PosterInspectModal(): React.JSX.Element | null {
 
   const booth =
     activeModal === 'poster'
-      ? booths.find((b) => b.id === selectedBoothId) ?? null
+      ? resolveInspectableBooth(selectedBoothId, booths)
       : null;
 
   useEffect(() => {

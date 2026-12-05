@@ -12,6 +12,7 @@ import {
   resolveDeepLinkSpawnPose,
 } from '@/lib/exhibition/directory';
 import { mapBoothsToSlots } from '@/lib/exhibition/slotMapping';
+import { routeInspectIntent } from '@/lib/exhibition/heroExhibit';
 import {
   buildPreTourManifest,
   buildWorkPreTourItems,
@@ -54,6 +55,7 @@ import { RemoteAvatarsLayer } from '@/components/three/RiggedAvatar';
 import {
   NonVrControls,
   type ForcedCameraTarget,
+  type InspectIntent,
 } from '@/components/three/NonVrControls';
 import { SceneLoader } from '@/components/three/SceneLoader';
 import { FootprintMarker } from '@/components/three/FootprintMarker';
@@ -212,8 +214,6 @@ export function ExhibitionExperience({
   const slotAnchors = useExhibitionStore((s) => s.slotAnchors);
   const activeModal = useExhibitionStore((s) => s.activeModal);
   const setBooths = useExhibitionStore((s) => s.setBooths);
-  const openPoster = useExhibitionStore((s) => s.openPoster);
-  const openInspect3D = useExhibitionStore((s) => s.openInspect3D);
   const closeInspection = useExhibitionStore((s) => s.closeInspection);
 
   const [forcedCameraTarget, setForcedCameraTarget] =
@@ -765,33 +765,12 @@ export function ExhibitionExperience({
     [requestStandUp]
   );
 
-  const handleSelectPoster = useCallback(
-    (boothId: string) => {
-      if (useVrStore.getState().mode === 'vr') {
-        useVrStore.getState().openVrPoster(boothId);
-        return;
-      }
-      openPoster(boothId, snapshotPose());
+  // NonVrControls is disabled in VR and while a modal is open, so only 2D taps reach this.
+  const handleInspectIntent = useCallback(
+    (intent: InspectIntent) => {
+      routeInspectIntent(intent, snapshotPose(), useExhibitionStore.getState());
     },
-    [openPoster, snapshotPose]
-  );
-
-  const handleSelectModel = useCallback(
-    (boothId: string) => {
-      if (useVrStore.getState().mode === 'vr') {
-        const booth = useExhibitionStore
-          .getState()
-          .booths.find((b) => b.id === boothId);
-        if (booth) {
-          useVrStore
-            .getState()
-            .openVrInspect(booth.id, booth.default_rpm, booth.max_rpm);
-        }
-        return;
-      }
-      openInspect3D(boothId, snapshotPose());
-    },
-    [openInspect3D, snapshotPose]
+    [snapshotPose]
   );
 
   const anchorBySlot = useMemo(() => {
@@ -896,6 +875,7 @@ export function ExhibitionExperience({
           forcedTarget={forcedCameraTarget}
           onPoseChange={handlePoseChange}
           onMovementStateChange={handleMovementStateChange}
+          onInspectIntent={handleInspectIntent}
         />
         <VrStereoRenderer active={isTourReady && isVrMode} onPoseChange={handlePoseChange} />
         <GazeReticle active={isTourReady && isVrMode} onTriggerTarget={handleVrGazeTrigger} />

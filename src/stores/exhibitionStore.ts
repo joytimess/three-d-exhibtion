@@ -6,6 +6,10 @@ import {
 import type { SlotAnchor, WalkBounds } from '@/lib/three/layoutC';
 import type { LayoutCRegistry } from '@/lib/three/layoutCRegistry';
 import type { BoothWithCategory } from '@/types/database';
+import {
+  HERO_EXHIBIT_ID,
+  resolveInspectableBooth,
+} from '@/lib/exhibition/heroExhibit';
 
 export type InspectionModalMode = 'none' | 'poster' | 'inspect3d';
 
@@ -37,6 +41,7 @@ export interface ExhibitionState {
   updateCameraZ: (cameraZ: number) => void;
   openPoster: (boothId: string, returnPose: CameraPose) => void;
   openInspect3D: (boothId: string, returnPose: CameraPose) => void;
+  openHeroInspect: (returnPose: CameraPose) => void;
   setInspectRpm: (rpm: number) => void;
   togglePlaying: () => void;
   closeInspection: () => void;
@@ -119,9 +124,19 @@ export const useExhibitionStore = create<ExhibitionState>((set, get) => ({
     });
   },
 
+  openHeroInspect: (returnPose) => {
+    set({
+      activeModal: 'inspect3d',
+      selectedBoothId: HERO_EXHIBIT_ID,
+      cameraReturnPose: returnPose,
+      inspectRpm: 0,
+      isPlaying: false,
+    });
+  },
+
   setInspectRpm: (rpm) => {
     const { booths, selectedBoothId } = get();
-    const booth = booths.find((b) => b.id === selectedBoothId);
+    const booth = resolveInspectableBooth(selectedBoothId, booths);
     const maxRpm = booth ? Math.max(0, booth.max_rpm) : Number.POSITIVE_INFINITY;
     const clamped = Number.isFinite(rpm)
       ? Math.min(maxRpm, Math.max(0, rpm))
