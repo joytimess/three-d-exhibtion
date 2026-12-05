@@ -26,7 +26,7 @@ describe('exhibition constants contract', () => {
     expect(PEDESTAL_HEIGHT).toBe(1.0);
     expect(NORMALIZED_MODEL_SIZE).toBe(0.9);
     expect(STANDING_EYE_HEIGHT).toBe(1.6);
-    expect(SITTING_EYE_HEIGHT).toBe(1.15);
+    expect(SITTING_EYE_HEIGHT).toBe(1.18);
     expect(MAX_MODEL_BYTES).toBe(8 * 1024 * 1024);
     expect(MAX_MODEL_TRIS).toBe(80_000);
     expect(MAX_POSTER_BYTES).toBe(3 * 1024 * 1024);

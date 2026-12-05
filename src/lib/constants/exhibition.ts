@@ -8,7 +8,7 @@ export const MAX_EXHIBITION_SLOTS = 32 as const;
 export const PEDESTAL_HEIGHT = 1.0 as const;
 export const NORMALIZED_MODEL_SIZE = 0.9 as const;
 export const STANDING_EYE_HEIGHT = 1.6 as const;
-export const SITTING_EYE_HEIGHT = 1.15 as const;
+export const SITTING_EYE_HEIGHT = 1.18 as const;
 
 export const MAX_MODEL_BYTES = 8 * 1024 * 1024;
 export const MAX_MODEL_TRIS = 80_000 as const;

@@ -356,7 +356,7 @@ describe('Phase 4 Code Review Regression Fixes (RED -> GREEN)', () => {
     // Simulate sitting on Seat_01 in Non-VR
     act(() => {
       sofaInteractionOnSitSpy.current?.('Seat_01', {
-        position: [0, 1.15, -6],
+        position: [0, 1.18, -6],
         yaw: 0,
       });
     });

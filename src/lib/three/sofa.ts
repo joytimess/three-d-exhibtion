@@ -20,23 +20,16 @@ export interface StandPoseResult {
   eyeHeight: number;
 }
 
-export interface ResolvedSeatHit extends SitPoseResult {
-  seatId: string;
-}
-
 export const STAND_STEP_OUT_DISTANCE = 0.6 as const;
 
-const scratchWorldPos = new THREE.Vector3();
-const scratchWorldQuat = new THREE.Quaternion();
-const scratchEuler = new THREE.Euler(0, 0, 0, 'YXZ');
-
+/** Seated camera at the absolute eye height (not seat.y + offset). */
 export function computeSitPose(
   seatPos: [number, number, number],
   seatRotationY: number
 ): SitPoseResult {
   const safeYaw = Number.isFinite(seatRotationY) ? seatRotationY : 0;
   return {
-    position: [seatPos[0], seatPos[1] + SITTING_EYE_HEIGHT, seatPos[2]],
+    position: [seatPos[0], SITTING_EYE_HEIGHT, seatPos[2]],
     yaw: safeYaw,
     eyeHeight: SITTING_EYE_HEIGHT,
   };
@@ -79,57 +72,5 @@ export function findSeatAnchor(
     }
     cursor = cursor.parent;
   }
-  return null;
-}
-
-function isBlockingNonSeatObject(obj: THREE.Object3D): boolean {
-  let cursor: THREE.Object3D | null = obj;
-  while (cursor) {
-    const name = cursor.name;
-    if (
-      name === BLENDER_NODE_NAMES.colliderWall ||
-      name === BLENDER_NODE_NAMES.navFloor ||
-      name.startsWith(BLENDER_NODE_NAMES.waypointPrefix) ||
-      name.startsWith('Slot_Model_') ||
-      name.startsWith('Slot_Poster_')
-    ) {
-      return true;
-    }
-    cursor = cursor.parent;
-  }
-  return false;
-}
-
-export function resolveSeatClickHit(
-  intersections: Array<{ object: THREE.Object3D; distance: number }>
-): ResolvedSeatHit | null {
-  if (intersections.length === 0) {
-    return null;
-  }
-
-  const sorted = [...intersections].sort((a, b) => a.distance - b.distance);
-
-  for (const hit of sorted) {
-    const seatAnchor = findSeatAnchor(hit.object);
-    if (seatAnchor) {
-      seatAnchor.getWorldPosition(scratchWorldPos);
-      seatAnchor.getWorldQuaternion(scratchWorldQuat);
-      scratchEuler.setFromQuaternion(scratchWorldQuat, 'YXZ');
-
-      const sitPose = computeSitPose(
-        [scratchWorldPos.x, scratchWorldPos.y, scratchWorldPos.z],
-        scratchEuler.y
-      );
-      return {
-        seatId: seatAnchor.name,
-        ...sitPose,
-      };
-    }
-
-    if (isBlockingNonSeatObject(hit.object)) {
-      return null;
-    }
-  }
-
   return null;
 }
