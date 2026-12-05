@@ -13,6 +13,7 @@ import {
 } from '@/lib/three/layoutC';
 import { buildLayoutCRegistry } from '@/lib/three/layoutCRegistry';
 import { useExhibitionStore } from '@/stores/exhibitionStore';
+import { KioskMapBlink } from './KioskMapBlink';
 
 export function LayoutCArchitecture(): React.JSX.Element {
   const { scene } = useGLTF(MUSEUM_LAYOUT_URL);
@@ -103,6 +104,8 @@ export function LayoutCArchitecture(): React.JSX.Element {
           />
         </mesh>
       ))}
+
+      {registry && <KioskMapBlink material={registry.directoryMapMaterial} />}
     </group>
   );
 }
