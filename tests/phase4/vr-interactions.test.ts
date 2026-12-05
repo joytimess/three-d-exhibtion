@@ -19,6 +19,15 @@ vi.mock('@react-three/drei', () => ({
   useGLTF: () => ({ scene: new THREE.Group(), animations: [] }),
 }));
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
+vi.mock('@/components/three/LayoutCArchitecture', () => ({
+  LayoutCArchitecture: () =>
+    React.createElement('div', { 'data-testid': 'layout-c-architecture' }),
+}));
+
 vi.mock('@/components/three/SceneLoader', () => ({
   SceneLoader: ({ children }: { children?: React.ReactNode }) =>
     React.createElement('div', { 'data-testid': 'scene-loader' }, children),

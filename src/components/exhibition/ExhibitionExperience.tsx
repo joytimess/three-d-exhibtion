@@ -2,6 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import {
   LAYOUT_C_SPAWN,
@@ -11,6 +12,10 @@ import {
   computeFrontOfBoothPose,
   resolveDeepLinkSpawnPose,
 } from '@/lib/exhibition/directory';
+import {
+  buildPreTourManifest,
+  buildWorkPreTourItems,
+} from '@/lib/loading/preTour';
 import {
   computeFrontOfSlotPose,
   distanceXZ,
@@ -29,6 +34,7 @@ import {
 } from '@/lib/multiplayer/protocol';
 import { ExhibitionRealtimeClient } from '@/lib/multiplayer/realtimeClient';
 import { computeSitPose, computeStandPose } from '@/lib/three/sofa';
+import { AssetProbe } from '@/components/three/AssetProbe';
 import { BoothSlot } from '@/components/three/BoothSlot';
 import { GazeReticle } from '@/components/three/GazeReticle';
 import { LayoutCArchitecture } from '@/components/three/LayoutCArchitecture';
@@ -50,16 +56,19 @@ import {
   type CameraPose,
 } from '@/stores/exhibitionStore';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
+import { usePreTourStore } from '@/stores/preTourStore';
 import { useVrStore } from '@/stores/vrStore';
-import type { BoothWithCategory } from '@/types/database';
+import type { BoothWithCategory, Category } from '@/types/database';
 import { ChatHud2D } from './ChatHud2D';
 import { Inspect3DModal } from './Inspect3DModal';
 import { InspectDevicesScreen } from './InspectDevicesScreen';
 import { LobbyDirectoryBoard } from './LobbyDirectoryBoard';
 import { PosterInspectModal } from './PosterInspectModal';
+import { PreTourLoader } from './PreTourLoader';
 
 export interface ExhibitionExperienceProps {
   initialBooths: BoothWithCategory[];
+  categories?: Category[];
   initialNickname?: string;
   initialBoothId?: string | null;
 }
@@ -125,9 +134,16 @@ function resolveBoothForGaze(
 
 export function ExhibitionExperience({
   initialBooths,
+  categories,
   initialNickname,
   initialBoothId = null,
 }: ExhibitionExperienceProps): React.JSX.Element {
+  const router = useRouter();
+  const usePreTour = categories !== undefined;
+  const preTourStatus = usePreTourStore((s) => s.status);
+  const preTourItems = usePreTourStore((s) => s.items);
+  const preTourAttempt = usePreTourStore((s) => s.attempt);
+  const isTourReady = !usePreTour || preTourStatus === 'ready';
   const vrMode = useVrStore((s) => s.mode);
   const vrNickname = useVrStore((s) => s.nickname);
   const fallbackNotice = useVrStore((s) => s.fallbackNotice);
@@ -227,8 +243,39 @@ export function ExhibitionExperience({
     }
   }, [vrMode, initialBoothId, initialBooths, setFallbackNotice]);
 
-  // Connect to Supabase Realtime once the visitor leaves the Inspect Devices screen
+  // Connect to Supabase Realtime once the visitor leaves the Inspect Devices screen and assets are ready
   const isInGallery = vrMode !== 'select';
+
+  // Drive pre-tour loading manifest when entering the gallery
+  useEffect(() => {
+    if (!usePreTour) return;
+    if (!isInGallery) {
+      usePreTourStore.getState().reset();
+      return;
+    }
+
+    const baseManifest = buildPreTourManifest([], [], LAYOUT_C_SPAWN.position);
+    usePreTourStore.getState().begin(baseManifest);
+    if (Array.isArray(initialBooths) && categories && categories.length > 0) {
+      usePreTourStore.getState().markDone('metadata');
+    } else {
+      usePreTourStore.getState().markFailed('metadata', 'empty_categories');
+    }
+  }, [usePreTour, isInGallery, initialBooths, categories]);
+
+  // Append initial-area work items once Layout C slot anchors are extracted
+  useEffect(() => {
+    if (!usePreTour || !isInGallery || slotAnchors.length === 0) return;
+    const workItems = buildWorkPreTourItems(
+      booths,
+      slotAnchors,
+      livePoseRef.current.position
+    );
+    if (workItems.length > 0) {
+      usePreTourStore.getState().appendItems(workItems);
+    }
+  }, [usePreTour, isInGallery, booths, slotAnchors]);
+
   useEffect(() => {
     if (!isInGallery) {
       setForcedCameraTarget(null);
@@ -239,6 +286,10 @@ export function ExhibitionExperience({
       livePoseRef.current.pitch = 0;
       seatedYawRef.current = LAYOUT_C_SPAWN.yaw;
       useMultiplayerStore.getState().setLocalState('idle', null);
+      return;
+    }
+
+    if (!isTourReady) {
       return;
     }
 
@@ -280,7 +331,7 @@ export function ExhibitionExperience({
         realtimeClientRef.current = null;
       }
     };
-  }, [isInGallery, vrNickname, initialNickname]);
+  }, [isInGallery, isTourReady, vrNickname, initialNickname]);
 
   const handlePoseChange = useCallback((pose: CameraPose) => {
     livePoseRef.current.position[0] = pose.position[0];
@@ -646,6 +697,19 @@ export function ExhibitionExperience({
     return () => clearInterval(intervalId);
   }, [isInGallery, booths, anchorBySlot]);
 
+  const handlePreTourRetry = useCallback(() => {
+    usePreTourStore.getState().retry();
+    if (Array.isArray(initialBooths) && categories && categories.length > 0) {
+      usePreTourStore.getState().markDone('metadata');
+    }
+    router.refresh();
+  }, [initialBooths, categories, router]);
+
+  const handlePreTourBack = useCallback(() => {
+    usePreTourStore.getState().reset();
+    router.push('/');
+  }, [router]);
+
   if (vrMode === 'select') {
     return <InspectDevicesScreen initialNickname={initialNickname} />;
   }
@@ -656,6 +720,10 @@ export function ExhibitionExperience({
     <main className="relative h-screen w-screen overflow-hidden bg-canvas text-ink">
       <SceneLoader className="h-full w-full">
         <WindowSkybox />
+        {usePreTour &&
+          preTourItems.map((item) => (
+            <AssetProbe key={`${preTourAttempt}:${item.id}`} item={item} />
+          ))}
         <Suspense fallback={null}>
           <LayoutCArchitecture />
         </Suspense>
@@ -675,26 +743,33 @@ export function ExhibitionExperience({
           segmentCount={segmentCount}
         />
         <SofaInteraction
-          enabled={!isVrMode && activeModal === 'none'}
+          enabled={isTourReady && !isVrMode && activeModal === 'none'}
           onSit={handleSit}
           onStand={handleStandFromFloor}
         />
         <NonVrControls
-          enabled={!isVrMode && activeModal === 'none'}
+          enabled={isTourReady && !isVrMode && activeModal === 'none'}
           forcedTarget={forcedCameraTarget}
           onPoseChange={handlePoseChange}
           onMovementStateChange={handleMovementStateChange}
         />
-        <VrStereoRenderer active={isVrMode} onPoseChange={handlePoseChange} />
-        <GazeReticle active={isVrMode} onTriggerTarget={handleVrGazeTrigger} />
+        <VrStereoRenderer active={isTourReady && isVrMode} onPoseChange={handlePoseChange} />
+        <GazeReticle active={isTourReady && isVrMode} onTriggerTarget={handleVrGazeTrigger} />
         <VrWorldPanels
           onSendQuickChat={handleVrQuickChat}
           onStandUp={handleVrStandUp}
         />
       </SceneLoader>
 
+      {usePreTour && (
+        <PreTourLoader
+          onRetry={handlePreTourRetry}
+          onBack={handlePreTourBack}
+        />
+      )}
+
       {/* Non-VR 2D Overlays — STRICTLY suppressed when vrMode === 'vr' so nothing leaks over StereoEffect */}
-      {!isVrMode && (
+      {isTourReady && !isVrMode && (
         <>
           <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-4 p-4">
             <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-line bg-surface/90 px-4 py-2 shadow-sm backdrop-blur-md">

@@ -1,19 +1,22 @@
 import React from 'react';
 import { ExhibitionExperience } from '@/components/exhibition/ExhibitionExperience';
 import { fetchPublishedBooths } from '@/lib/supabase/booths';
+import { fetchCategories } from '@/lib/supabase/categories';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import type { BoothWithCategory } from '@/types/database';
+import type { BoothWithCategory, Category } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
 async function loadExhibitionData(): Promise<{
   booths: BoothWithCategory[];
+  categories: Category[];
   initialNickname?: string;
 }> {
   try {
     const supabase = await createServerSupabaseClient();
-    const [booths, userResult] = await Promise.all([
+    const [booths, categories, userResult] = await Promise.all([
       fetchPublishedBooths(supabase),
+      fetchCategories(supabase),
       supabase.auth.getUser(),
     ]);
 
@@ -32,9 +35,9 @@ async function loadExhibitionData(): Promise<{
         undefined;
     }
 
-    return { booths, initialNickname };
+    return { booths, categories, initialNickname };
   } catch {
-    return { booths: [] };
+    return { booths: [], categories: [] };
   }
 }
 
@@ -45,7 +48,7 @@ export interface ExhibitionPageProps {
 export default async function ExhibitionPage({
   searchParams,
 }: ExhibitionPageProps) {
-  const [{ booths, initialNickname }, resolvedParams] = await Promise.all([
+  const [{ booths, categories, initialNickname }, resolvedParams] = await Promise.all([
     loadExhibitionData(),
     searchParams ? searchParams : Promise.resolve({} as { booth?: string | string[] }),
   ]);
@@ -60,6 +63,7 @@ export default async function ExhibitionPage({
   return (
     <ExhibitionExperience
       initialBooths={booths}
+      categories={categories}
       initialNickname={initialNickname}
       initialBoothId={initialBoothId}
     />

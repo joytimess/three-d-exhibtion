@@ -47,6 +47,15 @@ vi.mock('three/examples/jsm/effects/StereoEffect.js', () => ({
   },
 }));
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
+vi.mock('@/components/three/LayoutCArchitecture', () => ({
+  LayoutCArchitecture: () =>
+    React.createElement('div', { 'data-testid': 'layout-c-architecture' }),
+}));
+
 vi.mock('@react-three/fiber', () => ({
   useThree: () => ({
     gl: mockGl,
