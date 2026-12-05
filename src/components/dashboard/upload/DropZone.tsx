@@ -81,7 +81,7 @@ export function DropZone({
         role="button"
         tabIndex={0}
         aria-label={label}
-        aria-invalid={error ? 'true' : undefined}
+        data-invalid={error ? 'true' : undefined}
         onClick={openPicker}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {

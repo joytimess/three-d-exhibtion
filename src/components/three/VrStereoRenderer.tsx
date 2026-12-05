@@ -118,12 +118,11 @@ function VrStereoRendererActive({
 
   // Restore full viewport & disable scissor test on VR exit
   useEffect(() => {
+    // The ref holds one object that is mutated in place, so capturing it here
+    // still yields the latest canvas size when the cleanup runs.
+    const latestSize = sizeRef.current;
     return () => {
-      resetRendererAfterStereo(
-        gl,
-        sizeRef.current.width,
-        sizeRef.current.height
-      );
+      resetRendererAfterStereo(gl, latestSize.width, latestSize.height);
       useVrStore.getState().setTeleportFade(0);
       useVrStore.getState().clearVrTeleport();
       void exitAppFullscreen();
