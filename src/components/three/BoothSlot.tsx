@@ -23,13 +23,16 @@ import {
   calculateBoothTransform,
   getBoothLoadZone,
 } from '@/lib/three/layout';
+import type { DistanceLoadZone, SlotAnchor } from '@/lib/three/layoutC';
 import { normalizeGlbToPedestal } from '@/lib/three/normalize';
 import type { Booth } from '@/types/database';
 import { BoothErrorBoundary } from './BoothErrorBoundary';
 
 export interface BoothSlotProps {
   booth: Booth;
-  cameraSegment: number;
+  cameraSegment?: number;
+  anchor?: SlotAnchor;
+  zone?: DistanceLoadZone;
   onSelectPoster: (boothId: string) => void;
   onSelectModel: (boothId: string) => void;
 }
@@ -225,26 +228,53 @@ function BoothPlaceholder({
 
 export function BoothSlot({
   booth,
-  cameraSegment,
+  cameraSegment = 0,
+  anchor,
+  zone: explicitZone,
   onSelectPoster,
   onSelectModel,
 }: BoothSlotProps): React.JSX.Element | null {
   const wasActiveRef = useRef(false);
 
-  const transform =
-    booth.slot_index !== null ? calculateBoothTransform(booth.slot_index) : null;
-  const zone = transform
-    ? getBoothLoadZone(transform.segmentIndex, cameraSegment)
-    : 'dispose';
+  const legacyTransform =
+    !anchor && booth.slot_index !== null
+      ? calculateBoothTransform(booth.slot_index)
+      : null;
+
+  const resolvedZone: DistanceLoadZone = explicitZone
+    ? explicitZone
+    : legacyTransform
+      ? (() => {
+          const z = getBoothLoadZone(legacyTransform.segmentIndex, cameraSegment);
+          return z === 'dispose' ? 'unloaded' : z;
+        })()
+      : 'unloaded';
+
+  const hasPlacement = Boolean(anchor || legacyTransform);
+  const slotNum = String((booth.slot_index ?? 0) + 1).padStart(2, '0');
+  const modelNodeName = anchor
+    ? `Slot_Model_${slotNum}`
+    : legacyTransform?.modelNodeName ?? `Slot_Model_${slotNum}`;
+  const posterNodeName = anchor
+    ? `Slot_Poster_${slotNum}`
+    : legacyTransform?.posterNodeName ?? `Slot_Poster_${slotNum}`;
+  const groupPos: [number, number, number] = anchor
+    ? [anchor.position[0], anchor.position[1] - 1.0, anchor.position[2]]
+    : legacyTransform
+      ? [legacyTransform.x, 0, legacyTransform.z]
+      : [0, 0, 0];
+  const groupYaw = anchor
+    ? anchor.yaw
+    : legacyTransform?.rotationY ?? 0;
 
   useEffect(() => {
-    if (zone === 'active') {
+    if (resolvedZone === 'active') {
       wasActiveRef.current = true;
-    } else if (zone === 'dispose' && wasActiveRef.current) {
+    } else if (resolvedZone === 'unloaded' && wasActiveRef.current) {
       wasActiveRef.current = false;
       useGLTF.clear(booth.model_url);
     }
-  }, [zone, booth.model_url]);
+  }, [resolvedZone, booth.model_url]);
 
   useEffect(() => {
     const modelUrl = booth.model_url;
@@ -256,22 +286,25 @@ export function BoothSlot({
     };
   }, [booth.model_url]);
 
-  if (!transform || zone === 'dispose') {
+  if (!hasPlacement || resolvedZone === 'unloaded') {
     return null;
   }
 
   return (
     <group
       name={`Booth_Slot_${booth.slot_index}`}
-      position={[transform.x, 0, transform.z]}
-      rotation={[0, transform.rotationY, 0]}
-      userData={{ boothId: booth.id, segmentIndex: transform.segmentIndex }}
+      position={groupPos}
+      rotation={[0, groupYaw, 0]}
+      userData={{
+        boothId: booth.id,
+        segmentIndex: legacyTransform?.segmentIndex ?? Math.floor(booth.slot_index / 4),
+      }}
     >
-      {zone === 'placeholder' ? (
+      {resolvedZone === 'placeholder' ? (
         <BoothPlaceholder
           title={booth.title}
-          modelNodeName={transform.modelNodeName}
-          posterNodeName={transform.posterNodeName}
+          modelNodeName={modelNodeName}
+          posterNodeName={posterNodeName}
         />
       ) : (
         <>
@@ -283,14 +316,14 @@ export function BoothSlot({
               fallback={
                 <BoothPlaceholder
                   title={booth.title}
-                  modelNodeName={transform.modelNodeName}
-                  posterNodeName={transform.posterNodeName}
+                  modelNodeName={modelNodeName}
+                  posterNodeName={posterNodeName}
                 />
               }
             >
               <ActiveBoothModel
                 modelUrl={booth.model_url}
-                modelNodeName={transform.modelNodeName}
+                modelNodeName={modelNodeName}
                 boothId={booth.id}
                 onSelectModel={onSelectModel}
               />
@@ -299,7 +332,7 @@ export function BoothSlot({
 
           <ActiveBoothPoster
             posterUrl={booth.poster_url}
-            posterNodeName={transform.posterNodeName}
+            posterNodeName={posterNodeName}
             boothId={booth.id}
             title={booth.title}
             onSelectPoster={onSelectPoster}
@@ -310,7 +343,7 @@ export function BoothSlot({
             <Text
               position={[0, 0.72, 0.62]}
               fontSize={0.11}
-              color="#e2e8f0"
+              color="#18171F"
               anchorX="center"
               anchorY="middle"
               maxWidth={1.1}

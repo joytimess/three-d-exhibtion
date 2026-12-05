@@ -4,7 +4,10 @@ import {
   SITTING_EYE_HEIGHT,
   STANDING_EYE_HEIGHT,
 } from '@/lib/constants/exhibition';
-import { clampWalkBounds } from '@/lib/three/navigation';
+import {
+  clampWalkBounds,
+  type WalkBounds,
+} from '@/lib/three/layoutC';
 
 export interface SitPoseResult {
   position: [number, number, number];
@@ -42,7 +45,7 @@ export function computeSitPose(
 export function computeStandPose(
   currentPos: [number, number, number],
   seatRotationY: number,
-  segmentCount?: number
+  walkBounds?: WalkBounds | null
 ): StandPoseResult {
   const safeYaw = Number.isFinite(seatRotationY) ? seatRotationY : 0;
   // Camera forward vector for YXZ Euler (0, yaw, 0) is (-sin(yaw), 0, -cos(yaw))
@@ -52,8 +55,8 @@ export function computeStandPose(
   const rawX = currentPos[0] + forwardX * STAND_STEP_OUT_DISTANCE;
   const rawZ = currentPos[2] + forwardZ * STAND_STEP_OUT_DISTANCE;
 
-  if (typeof segmentCount === 'number' && Number.isFinite(segmentCount)) {
-    const clamped = clampWalkBounds(rawX, rawZ, segmentCount);
+  if (walkBounds) {
+    const clamped = clampWalkBounds(rawX, rawZ, walkBounds);
     return {
       position: [clamped.x, STANDING_EYE_HEIGHT, clamped.z],
       eyeHeight: STANDING_EYE_HEIGHT,

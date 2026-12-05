@@ -6,28 +6,18 @@ import {
   isColliderWallNodeName,
   isNavFloorNodeName,
 } from '@/lib/three/blenderContract';
-import { calculateEndCapZ } from '@/lib/three/layout';
+import {
+  clampWalkBounds,
+  DEFAULT_LAYOUT_C_WALK_BOUNDS,
+  type WalkBounds,
+} from '@/lib/three/layoutC';
+
+export { clampWalkBounds };
 
 export interface RayHitInfo {
   objectName: string;
   point: { x: number; y: number; z: number };
   distance: number;
-}
-
-const CORRIDOR_HALF_BOUND_X = 2.6;
-const LOBBY_MAX_Z = 7.2;
-const END_CAP_MARGIN_Z = 0.8;
-
-export function clampWalkBounds(
-  x: number,
-  z: number,
-  segmentCount: number
-): { x: number; z: number } {
-  const endCapZ = calculateEndCapZ(segmentCount);
-  const minZ = endCapZ + END_CAP_MARGIN_Z;
-  const clampedX = Math.min(CORRIDOR_HALF_BOUND_X, Math.max(-CORRIDOR_HALF_BOUND_X, x));
-  const clampedZ = Math.min(LOBBY_MAX_Z, Math.max(minZ, z));
-  return { x: clampedX, z: clampedZ };
 }
 
 function isWalkableHitName(name: string): boolean {
@@ -53,13 +43,14 @@ function isBlockingHitName(name: string): boolean {
 
 export function resolveWalkClickTarget(
   hits: RayHitInfo[],
-  segmentCount: number,
+  bounds: WalkBounds | null = DEFAULT_LAYOUT_C_WALK_BOUNDS,
   eyeHeight: number = STANDING_EYE_HEIGHT
 ): [number, number, number] | null {
   if (hits.length === 0) {
     return null;
   }
 
+  const effectiveBounds = bounds ?? DEFAULT_LAYOUT_C_WALK_BOUNDS;
   const sorted = [...hits].sort((a, b) => a.distance - b.distance);
 
   for (const hit of sorted) {
@@ -70,7 +61,7 @@ export function resolveWalkClickTarget(
       return null;
     }
     if (isWalkableHitName(hit.objectName)) {
-      const clamped = clampWalkBounds(hit.point.x, hit.point.z, segmentCount);
+      const clamped = clampWalkBounds(hit.point.x, hit.point.z, effectiveBounds);
       return [clamped.x, eyeHeight, clamped.z];
     }
   }

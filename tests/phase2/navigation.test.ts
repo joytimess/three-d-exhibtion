@@ -4,6 +4,14 @@ import {
   resolveWalkClickTarget,
   type RayHitInfo,
 } from '@/lib/three/navigation';
+import type { WalkBounds } from '@/lib/three/layoutC';
+
+const CORRIDOR_BOUNDS: WalkBounds = {
+  minX: -2.6,
+  maxX: 2.6,
+  minZ: -23.2,
+  maxZ: 7.2,
+};
 
 describe('Task 6: Non-VR Walkaround Collision & Bounds Resolver', () => {
   describe('resolveWalkClickTarget', () => {
@@ -17,7 +25,7 @@ describe('Task 6: Non-VR Walkaround Collision & Bounds Resolver', () => {
         },
       ];
 
-      expect(resolveWalkClickTarget(hits, 2)).toBeNull();
+      expect(resolveWalkClickTarget(hits, CORRIDOR_BOUNDS)).toBeNull();
     });
 
     it('returns null when clicking a booth model or poster directly', () => {
@@ -30,10 +38,10 @@ describe('Task 6: Non-VR Walkaround Collision & Bounds Resolver', () => {
         { objectName: 'Nav_Floor', point: { x: -4, y: 0, z: -4 }, distance: 4.5 },
       ];
 
-      expect(resolveWalkClickTarget(hits, 1)).toBeNull();
+      expect(resolveWalkClickTarget(hits, CORRIDOR_BOUNDS)).toBeNull();
     });
 
-    it('resolves Nav_Floor click to standing eye height clamped inside corridor', () => {
+    it('resolves Nav_Floor click to standing eye height clamped inside walk bounds', () => {
       const hits: RayHitInfo[] = [
         {
           objectName: 'Nav_Floor',
@@ -42,7 +50,7 @@ describe('Task 6: Non-VR Walkaround Collision & Bounds Resolver', () => {
         },
       ];
 
-      expect(resolveWalkClickTarget(hits, 2)).toEqual([1.2, 1.6, -6.5]);
+      expect(resolveWalkClickTarget(hits, CORRIDOR_BOUNDS)).toEqual([1.2, 1.6, -6.5]);
 
       const edgeClick: RayHitInfo[] = [
         {
@@ -51,7 +59,7 @@ describe('Task 6: Non-VR Walkaround Collision & Bounds Resolver', () => {
           distance: 4.2,
         },
       ];
-      const clamped = resolveWalkClickTarget(edgeClick, 2);
+      const clamped = resolveWalkClickTarget(edgeClick, CORRIDOR_BOUNDS);
       expect(clamped).not.toBeNull();
       expect(clamped![0]).toBeLessThanOrEqual(2.6);
       expect(clamped![0]).toBeGreaterThanOrEqual(-2.6);
@@ -66,21 +74,21 @@ describe('Task 6: Non-VR Walkaround Collision & Bounds Resolver', () => {
         },
       ];
 
-      expect(resolveWalkClickTarget(hits, 2)).toEqual([0, 1.6, -9]);
+      expect(resolveWalkClickTarget(hits, CORRIDOR_BOUNDS)).toEqual([0, 1.6, -9]);
     });
 
     it('returns null when no hits are provided', () => {
-      expect(resolveWalkClickTarget([], 1)).toBeNull();
+      expect(resolveWalkClickTarget([], CORRIDOR_BOUNDS)).toBeNull();
     });
   });
 
   describe('clampWalkBounds', () => {
-    it('clamps x inside corridor [-2.6, 2.6] and z between lobby and End_Cap margin', () => {
-      const deep = clampWalkBounds(10, -999, 2);
+    it('clamps x and z inside provided WalkBounds', () => {
+      const deep = clampWalkBounds(10, -999, CORRIDOR_BOUNDS);
       expect(deep.x).toBe(2.6);
       expect(deep.z).toBeCloseTo(-23.2, 4);
 
-      const lobbyBack = clampWalkBounds(-10, 50, 2);
+      const lobbyBack = clampWalkBounds(-10, 50, CORRIDOR_BOUNDS);
       expect(lobbyBack.x).toBe(-2.6);
       expect(lobbyBack.z).toBeCloseTo(7.2, 4);
     });

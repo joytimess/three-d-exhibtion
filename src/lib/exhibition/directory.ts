@@ -1,5 +1,9 @@
 import { STANDING_EYE_HEIGHT } from '@/lib/constants/exhibition';
 import { calculateBoothTransform } from '@/lib/three/layout';
+import {
+  computeFrontOfSlotPose,
+  type SlotAnchor,
+} from '@/lib/three/layoutC';
 import type { BoothWithCategory } from '@/types/database';
 
 export interface FrontOfBoothPose {
@@ -16,10 +20,10 @@ const CORRIDOR_VIEW_OFFSET_X = 1.5;
 export function filterBooths(
   booths: BoothWithCategory[],
   query: string,
-  category: string
+  categoryId: 'all' | string
 ): BoothWithCategory[] {
   const normalizedQuery = query.trim().toLowerCase();
-  const normalizedCategory = category.trim().toLowerCase();
+  const normalizedCategory = categoryId.trim().toLowerCase();
   const filterByCategory =
     normalizedCategory.length > 0 &&
     normalizedCategory !== 'all' &&
@@ -28,8 +32,10 @@ export function filterBooths(
   return booths.filter((booth) => {
     if (filterByCategory) {
       const matchesId = booth.category_id.toLowerCase() === normalizedCategory;
-      const matchesSlug = (booth.category?.slug ?? '').toLowerCase() === normalizedCategory;
-      const matchesName = (booth.category?.name ?? '').toLowerCase() === normalizedCategory;
+      const matchesSlug =
+        (booth.category?.slug ?? '').toLowerCase() === normalizedCategory;
+      const matchesName =
+        (booth.category?.name ?? '').toLowerCase() === normalizedCategory;
       if (!matchesId && !matchesSlug && !matchesName) {
         return false;
       }
@@ -52,14 +58,14 @@ export function computeFrontOfBoothPose(slotIndex: number): FrontOfBoothPose {
       STANDING_EYE_HEIGHT,
       transform.z,
     ],
-    // Facing the booth from the corridor: left wall (-X) => +PI/2, right wall (+X) => -PI/2
     yaw: -transform.side * (Math.PI / 2),
   };
 }
 
 export function resolveDeepLinkSpawnPose(
   boothIdParam: string | null | undefined,
-  publishedBooths: BoothWithCategory[]
+  publishedBooths: BoothWithCategory[],
+  slots?: readonly SlotAnchor[]
 ): DeepLinkSpawnPose | null {
   if (typeof boothIdParam !== 'string') {
     return null;
@@ -80,6 +86,19 @@ export function resolveDeepLinkSpawnPose(
 
   if (!matched) {
     return null;
+  }
+
+  if (slots) {
+    const anchor = slots.find((s) => s.slotIndex === matched.slot_index);
+    if (!anchor) {
+      return null;
+    }
+    const pose = computeFrontOfSlotPose(anchor);
+    return {
+      booth: matched,
+      position: pose.position,
+      yaw: pose.yaw,
+    };
   }
 
   const pose = computeFrontOfBoothPose(matched.slot_index);

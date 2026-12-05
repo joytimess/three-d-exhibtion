@@ -77,8 +77,13 @@ describe('Task 4: Sofa Sitting Interaction (Seat_XX, 1.15m <-> 1.6m)', () => {
       expect(stepDistance).toBeCloseTo(0.6, 5);
     });
 
-    it('steps along -Z when seatRotationY is 0 and clamps inside corridor when segmentCount is supplied', () => {
-      const stand = computeStandPose([0, 1.15, -6], 0, 1);
+    it('steps along -Z when seatRotationY is 0 and clamps inside walkBounds when supplied', () => {
+      const stand = computeStandPose([0, 1.15, -6], 0, {
+        minX: -2.6,
+        maxX: 2.6,
+        minZ: -11.2,
+        maxZ: 7.2,
+      });
       expect(stand.eyeHeight).toBe(1.6);
       expect(stand.position[0]).toBeCloseTo(0, 5);
       expect(stand.position[1]).toBe(1.6);

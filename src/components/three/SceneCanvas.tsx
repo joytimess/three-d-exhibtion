@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { STANDING_EYE_HEIGHT } from '@/lib/constants/exhibition';
+import { LAYOUT_C_SPAWN } from '@/lib/constants/exhibition';
 import { THEME_HEX } from '@/lib/constants/theme';
 import { isWebGL2Supported } from '@/lib/vr/deviceCheck';
 
@@ -56,7 +56,11 @@ export default function SceneCanvas({
           fov: 70,
           near: 0.1,
           far: 250,
-          position: [0, STANDING_EYE_HEIGHT, 4],
+          position: [
+            LAYOUT_C_SPAWN.position[0],
+            LAYOUT_C_SPAWN.position[1],
+            LAYOUT_C_SPAWN.position[2],
+          ],
         }}
       >
         <color attach="background" args={[THEME_HEX.muted]} />

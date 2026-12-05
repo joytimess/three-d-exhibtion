@@ -3,6 +3,7 @@ import {
   calculateSegmentCount,
   getCameraSegmentIndex,
 } from '@/lib/three/layout';
+import type { SlotAnchor, WalkBounds } from '@/lib/three/layoutC';
 import type { BoothWithCategory } from '@/types/database';
 
 export type InspectionModalMode = 'none' | 'poster' | 'inspect3d';
@@ -17,12 +18,15 @@ export interface ExhibitionState {
   booths: BoothWithCategory[];
   segmentCount: number;
   cameraSegment: number;
+  slotAnchors: SlotAnchor[];
+  walkBounds: WalkBounds | null;
   activeModal: InspectionModalMode;
   selectedBoothId: string | null;
   inspectRpm: number;
   isPlaying: boolean;
   cameraReturnPose: CameraPose | null;
   setBooths: (booths: BoothWithCategory[]) => void;
+  setLayoutAnchors: (slots: SlotAnchor[], bounds: WalkBounds) => void;
   updateCameraZ: (cameraZ: number) => void;
   openPoster: (boothId: string, returnPose: CameraPose) => void;
   openInspect3D: (boothId: string, returnPose: CameraPose) => void;
@@ -45,6 +49,8 @@ export const useExhibitionStore = create<ExhibitionState>((set, get) => ({
   booths: [],
   segmentCount: 1,
   cameraSegment: 0,
+  slotAnchors: [],
+  walkBounds: null,
   activeModal: 'none',
   selectedBoothId: null,
   inspectRpm: 0,
@@ -58,6 +64,13 @@ export const useExhibitionStore = create<ExhibitionState>((set, get) => ({
       booths,
       segmentCount,
       cameraSegment: Math.max(0, currentCameraSegment),
+    });
+  },
+
+  setLayoutAnchors: (slots, bounds) => {
+    set({
+      slotAnchors: slots,
+      walkBounds: bounds,
     });
   },
 

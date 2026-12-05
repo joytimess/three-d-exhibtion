@@ -1,13 +1,22 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import * as THREE from 'three';
-import { STANDING_EYE_HEIGHT } from '@/lib/constants/exhibition';
+import {
+  LAYOUT_C_SPAWN,
+  STANDING_EYE_HEIGHT,
+} from '@/lib/constants/exhibition';
 import {
   computeFrontOfBoothPose,
   resolveDeepLinkSpawnPose,
 } from '@/lib/exhibition/directory';
+import {
+  computeFrontOfSlotPose,
+  distanceXZ,
+  getBoothLoadZoneByDistance,
+  type DistanceLoadZone,
+} from '@/lib/three/layoutC';
 import {
   AVATAR_PRESETS,
   DEFAULT_AVATAR_PRESET_ID,
@@ -22,7 +31,7 @@ import { ExhibitionRealtimeClient } from '@/lib/multiplayer/realtimeClient';
 import { computeSitPose, computeStandPose } from '@/lib/three/sofa';
 import { BoothSlot } from '@/components/three/BoothSlot';
 import { GazeReticle } from '@/components/three/GazeReticle';
-import { ModularArchitecture } from '@/components/three/ModularArchitecture';
+import { LayoutCArchitecture } from '@/components/three/LayoutCArchitecture';
 import { RemoteAvatarsLayer } from '@/components/three/LowPolyAvatar';
 import {
   NonVrControls,
@@ -128,6 +137,7 @@ export function ExhibitionExperience({
   const booths = useExhibitionStore((s) => s.booths);
   const segmentCount = useExhibitionStore((s) => s.segmentCount);
   const cameraSegment = useExhibitionStore((s) => s.cameraSegment);
+  const slotAnchors = useExhibitionStore((s) => s.slotAnchors);
   const activeModal = useExhibitionStore((s) => s.activeModal);
   const setBooths = useExhibitionStore((s) => s.setBooths);
   const openPoster = useExhibitionStore((s) => s.openPoster);
@@ -222,12 +232,12 @@ export function ExhibitionExperience({
   useEffect(() => {
     if (!isInGallery) {
       setForcedCameraTarget(null);
-      livePoseRef.current.position[0] = 0;
-      livePoseRef.current.position[1] = STANDING_EYE_HEIGHT;
-      livePoseRef.current.position[2] = 4;
-      livePoseRef.current.yaw = 0;
+      livePoseRef.current.position[0] = LAYOUT_C_SPAWN.position[0];
+      livePoseRef.current.position[1] = LAYOUT_C_SPAWN.position[1];
+      livePoseRef.current.position[2] = LAYOUT_C_SPAWN.position[2];
+      livePoseRef.current.yaw = LAYOUT_C_SPAWN.yaw;
       livePoseRef.current.pitch = 0;
-      seatedYawRef.current = 0;
+      seatedYawRef.current = LAYOUT_C_SPAWN.yaw;
       useMultiplayerStore.getState().setLocalState('idle', null);
       return;
     }
@@ -350,11 +360,11 @@ export function ExhibitionExperience({
 
   const handleStandUpButton = useCallback(() => {
     const currentPos = livePoseRef.current.position;
-    const currentSegments = useExhibitionStore.getState().segmentCount;
+    const walkBounds = useExhibitionStore.getState().walkBounds;
     const standPose = computeStandPose(
       currentPos,
       seatedYawRef.current,
-      currentSegments
+      walkBounds
     );
 
     const client = realtimeClientRef.current;
@@ -373,11 +383,11 @@ export function ExhibitionExperience({
 
   const handleVrStandUp = useCallback(() => {
     const currentPos = livePoseRef.current.position;
-    const currentSegments = useExhibitionStore.getState().segmentCount;
+    const walkBounds = useExhibitionStore.getState().walkBounds;
     const standPose = computeStandPose(
       currentPos,
       seatedYawRef.current,
-      currentSegments
+      walkBounds
     );
 
     const client = realtimeClientRef.current;
@@ -545,7 +555,12 @@ export function ExhibitionExperience({
         handleStandFromFloor();
       }
 
-      const pose = computeFrontOfBoothPose(booth.slot_index);
+      const anchor = useExhibitionStore
+        .getState()
+        .slotAnchors.find((a) => a.slotIndex === booth.slot_index);
+      const pose = anchor
+        ? computeFrontOfSlotPose(anchor)
+        : computeFrontOfBoothPose(booth.slot_index);
       livePoseRef.current.position[0] = pose.position[0];
       livePoseRef.current.position[1] = pose.position[1];
       livePoseRef.current.position[2] = pose.position[2];
@@ -594,6 +609,43 @@ export function ExhibitionExperience({
     [openInspect3D, snapshotPose]
   );
 
+  const anchorBySlot = useMemo(() => {
+    const map = new Map<number, (typeof slotAnchors)[number]>();
+    for (const anchor of slotAnchors) {
+      map.set(anchor.slotIndex, anchor);
+    }
+    return map;
+  }, [slotAnchors]);
+
+  const [boothZones, setBoothZones] = useState<Record<string, DistanceLoadZone>>({});
+
+  useEffect(() => {
+    if (!isInGallery) return;
+
+    const evaluateZones = () => {
+      const camPos = livePoseRef.current.position;
+      setBoothZones((prev) => {
+        let changed = false;
+        const next: Record<string, DistanceLoadZone> = {};
+        for (const booth of booths) {
+          const anchor = anchorBySlot.get(booth.slot_index);
+          const zone: DistanceLoadZone = anchor
+            ? getBoothLoadZoneByDistance(distanceXZ(camPos, anchor.position))
+            : 'unloaded';
+          next[booth.id] = zone;
+          if (prev[booth.id] !== zone) {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    };
+
+    evaluateZones();
+    const intervalId = setInterval(evaluateZones, 250);
+    return () => clearInterval(intervalId);
+  }, [isInGallery, booths, anchorBySlot]);
+
   if (vrMode === 'select') {
     return <InspectDevicesScreen initialNickname={initialNickname} />;
   }
@@ -604,14 +656,15 @@ export function ExhibitionExperience({
     <main className="relative h-screen w-screen overflow-hidden bg-canvas text-ink">
       <SceneLoader className="h-full w-full">
         <WindowSkybox />
-        <ModularArchitecture
-          segmentCount={segmentCount}
-          approvedCount={booths.length}
-        />
+        <Suspense fallback={null}>
+          <LayoutCArchitecture />
+        </Suspense>
         {booths.map((booth) => (
           <BoothSlot
             key={booth.id}
             booth={booth}
+            anchor={anchorBySlot.get(booth.slot_index)}
+            zone={boothZones[booth.id] ?? 'unloaded'}
             cameraSegment={cameraSegment}
             onSelectPoster={handleSelectPoster}
             onSelectModel={handleSelectModel}

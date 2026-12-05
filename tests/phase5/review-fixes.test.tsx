@@ -293,7 +293,7 @@ describe('Phase 5 Code Review Important Fixes (RED -> GREEN)', () => {
           distance: 3.0,
         },
       ],
-      2
+      { minX: -10, maxX: 10, minZ: -24, maxZ: 10 }
     );
     expect(walkHit).toEqual([0.5, 1.6, -4]);
 
@@ -311,7 +311,7 @@ describe('Phase 5 Code Review Important Fixes (RED -> GREEN)', () => {
           distance: 2.0,
         },
       ],
-      2
+      { minX: -10, maxX: 10, minZ: -24, maxZ: 10 }
     );
     expect(blockedHit).toBeNull();
 

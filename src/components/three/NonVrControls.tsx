@@ -263,10 +263,10 @@ export function NonVrControls({
         });
       }
 
-      const segmentCount = useExhibitionStore.getState().segmentCount;
+      const walkBounds = useExhibitionStore.getState().walkBounds;
       const resolved = resolveWalkClickTarget(
         scratch.hitsBuffer,
-        segmentCount,
+        walkBounds,
         eyeHeight
       );
       if (resolved) {
