@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "seed:superadmin": "node --env-file=.env.local --import tsx scripts/seed-superadmin.ts",
-    "verify:v2-assets": "node scripts/verify-v2-assets.mjs"
+    "verify:v2-assets": "node scripts/verify-v2-assets.mjs",
+    "verify:rls": "node --env-file=.env.local scripts/verify-rls-draft-isolation.mjs",
+    "verify:no-service-role": "node --env-file-if-exists=.env.local scripts/check-service-role-leak.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.0.0",
