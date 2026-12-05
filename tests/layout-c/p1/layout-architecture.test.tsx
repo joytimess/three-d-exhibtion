@@ -17,6 +17,11 @@ vi.mock('@react-three/drei', () => ({
   }),
 }));
 
+// KioskMapBlink calls useFrame, which needs a Canvas. Outside one it is a no-op here.
+vi.mock('@react-three/fiber', () => ({
+  useFrame: () => {},
+}));
+
 import { LayoutCArchitecture } from '@/components/three/LayoutCArchitecture';
 
 function materialOf(obj: THREE.Object3D): THREE.MeshStandardMaterial {
