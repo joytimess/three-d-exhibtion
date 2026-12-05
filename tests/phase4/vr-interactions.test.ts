@@ -16,7 +16,9 @@ vi.mock('@react-three/fiber', () => ({
 
 vi.mock('@react-three/drei', () => ({
   Text: () => null,
-  useGLTF: () => ({ scene: new THREE.Group(), animations: [] }),
+  useGLTF: Object.assign(() => ({ scene: new THREE.Group(), animations: [] }), {
+    preload: vi.fn(),
+  }),
 }));
 
 vi.mock('next/navigation', () => ({

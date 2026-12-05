@@ -45,6 +45,7 @@ import {
   type ForcedCameraTarget,
 } from '@/components/three/NonVrControls';
 import { SceneLoader } from '@/components/three/SceneLoader';
+import { FootprintMarker } from '@/components/three/FootprintMarker';
 import { SceneDiagnostics } from '@/components/three/SceneDiagnostics';
 import {
   SofaInteraction,
@@ -768,6 +769,7 @@ export function ExhibitionExperience({
           cameraSegment={cameraSegment}
           segmentCount={segmentCount}
         />
+        <FootprintMarker />
         <SofaInteraction
           seatPort={seatPort}
           onCameraTransition={handleSeatCameraTransition}

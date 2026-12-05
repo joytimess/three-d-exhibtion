@@ -82,7 +82,7 @@ vi.mock('@react-three/drei', () => ({
     React.createElement('div', { 'data-testid': 'drei-text' }, children),
   useGLTF: Object.assign(
     () => ({ scene: new THREE.Group(), animations: [] }),
-    { clear: vi.fn() }
+    { clear: vi.fn(), preload: vi.fn() }
   ),
 }));
 
