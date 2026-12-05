@@ -34,7 +34,17 @@ import {
 import { ExhibitionRealtimeClient } from '@/lib/multiplayer/realtimeClient';
 import type { AvatarState } from '@/lib/multiplayer/protocol';
 import { computeSitPose, computeStandPose } from '@/lib/three/sofa';
-import { createLocalSeatPort } from '@/lib/three/seatPort';
+import {
+  createLocalSeatPort,
+  occupiedSeatIdsFromRemotes,
+  type SeatPort,
+} from '@/lib/three/seatPort';
+import {
+  createSeatRpcClient,
+  createSupabaseSeatPort,
+} from '@/lib/multiplayer/seatLockClient';
+import { createBrowserSupabaseClient } from '@/lib/supabase/client';
+import { getSupabaseEnv, type SupabaseEnv } from '@/lib/supabase/env';
 import { AssetProbe } from '@/components/three/AssetProbe';
 import { BoothSlot } from '@/components/three/BoothSlot';
 import { GazeReticle } from '@/components/three/GazeReticle';
@@ -63,6 +73,7 @@ import {
   type CameraPose,
 } from '@/stores/exhibitionStore';
 import { useLocomotionStore } from '@/stores/locomotionStore';
+import { useNoticeStore } from '@/stores/noticeStore';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { selectBadBoothIds, usePreTourStore } from '@/stores/preTourStore';
 import { computeExhibitionAlerts } from '@/lib/exhibition/alerts';
@@ -84,6 +95,7 @@ import { PosterInspectModal } from './PosterInspectModal';
 import { PreTourLoader } from './PreTourLoader';
 import { ReadinessPill } from './ReadinessPill';
 import { VirtualJoystick } from './VirtualJoystick';
+import { SeatUnloadGuard } from './SeatUnloadGuard';
 
 export interface ExhibitionExperienceProps {
   initialBooths: BoothWithCategory[];
@@ -91,6 +103,15 @@ export interface ExhibitionExperienceProps {
   initialNickname?: string;
   initialBoothId?: string | null;
 }
+
+/** A seat authority backed by the shared lock, with what its unload guard needs. */
+interface OnlineSeat {
+  port: SeatPort & { dispose(): void };
+  env: SupabaseEnv;
+  playerId: string;
+}
+
+const readSeatRoomId = () => useMultiplayerStore.getState().roomId;
 
 const scratchGazePos = new THREE.Vector3();
 const scratchGazeQuat = new THREE.Quaternion();
@@ -164,6 +185,7 @@ export function ExhibitionExperience({
   const preTourAttempt = usePreTourStore((s) => s.attempt);
   const preTourFailed = usePreTourStore((s) => s.failed);
   const connectionStatus = useMultiplayerStore((s) => s.connectionStatus);
+  const [onlineSeat, setOnlineSeat] = useState<OnlineSeat | null>(null);
   const [capabilities, setCapabilities] = useState<DeviceCapabilities | null>(
     null
   );
@@ -350,6 +372,7 @@ export function ExhibitionExperience({
     const client = new ExhibitionRealtimeClient();
     realtimeClientRef.current = client;
 
+    let connected = false;
     try {
       client.connect(`${ROOM_PREFIX}1`, {
         id: identity.id,
@@ -362,6 +385,7 @@ export function ExhibitionExperience({
         state: 'idle',
         seatId: null,
       });
+      connected = true;
     } catch {
       // Fallback gracefully to offline local presence if Supabase env is absent
       useMultiplayerStore.getState().setLocalPlayer({
@@ -374,7 +398,48 @@ export function ExhibitionExperience({
       useMultiplayerStore.getState().setConnectionStatus('disconnected');
     }
 
+    // Seat locks use the shared lock when Supabase is configured. Otherwise the local port stays.
+    let online: OnlineSeat | null = null;
+    if (connected) {
+      try {
+        online = {
+          env: getSupabaseEnv(),
+          playerId: identity.id,
+          port: createSupabaseSeatPort({
+            rpc: createSeatRpcClient(createBrowserSupabaseClient()),
+            getRoomId: readSeatRoomId,
+            playerId: identity.id,
+            isOccupiedByOther: (seatId) =>
+              occupiedSeatIdsFromRemotes(
+                useMultiplayerStore.getState().remotePlayers
+              ).has(seatId),
+            onPresenceSeat: (seatId) =>
+              client.updatePresenceState(seatId ? 'sitting' : 'idle', seatId),
+            onLockLost: () => {
+              useLocomotionStore.getState().dispatch({ type: 'STAND_UP' });
+              useNoticeStore
+                .getState()
+                .showNotice('Koneksi kursi terputus, Anda berdiri kembali');
+            },
+          }),
+        };
+      } catch {
+        online = null;
+      }
+    }
+    setOnlineSeat(online);
+
     return () => {
+      // Release while the realtime client is still connected, so 'idle' is published.
+      const locomotion = useLocomotionStore.getState();
+      if (locomotion.mode === 'SITTING' || locomotion.mode === 'SEAT_PENDING') {
+        if (online && locomotion.seatId) {
+          online.port.release(locomotion.seatId);
+        }
+        useLocomotionStore.getState().reset();
+      }
+      online?.port.dispose();
+      setOnlineSeat(null);
       client.disconnect();
       if (realtimeClientRef.current === client) {
         realtimeClientRef.current = null;
@@ -441,10 +506,11 @@ export function ExhibitionExperience({
     []
   );
 
-  const seatPort = useMemo(
+  const localSeatPort = useMemo(
     () => createLocalSeatPort(publishLocalPresence),
     [publishLocalPresence]
   );
+  const seatPort: SeatPort = onlineSeat ? onlineSeat.port : localSeatPort;
 
   const handleSeatCameraTransition = useCallback(
     (req: CameraTransitionRequest) => {
@@ -775,6 +841,13 @@ export function ExhibitionExperience({
         ))}
         <RemoteAvatarsLayer />
         <FootprintMarker />
+        {onlineSeat && (
+          <SeatUnloadGuard
+            env={onlineSeat.env}
+            getRoomId={readSeatRoomId}
+            playerId={onlineSeat.playerId}
+          />
+        )}
         <SofaInteraction
           seatPort={seatPort}
           onCameraTransition={handleSeatCameraTransition}

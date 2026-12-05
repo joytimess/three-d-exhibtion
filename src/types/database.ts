@@ -152,6 +152,19 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
       };
+      // Seat locks (migration 0005_seat_locks.sql). Clients reach the table only through these.
+      request_seat: {
+        Args: { p_room_id: string; p_seat_id: string; p_player_id: string };
+        Returns: unknown;
+      };
+      heartbeat_seat: {
+        Args: { p_room_id: string; p_seat_id: string; p_player_id: string };
+        Returns: boolean;
+      };
+      release_seat: {
+        Args: { p_room_id: string; p_player_id: string };
+        Returns: undefined;
+      };
     };
     Enums: {
       user_role: UserRole;

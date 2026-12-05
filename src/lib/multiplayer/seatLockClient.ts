@@ -1,3 +1,4 @@
+import type { createBrowserSupabaseClient } from '@/lib/supabase/client';
 import type { SupabaseEnv } from '@/lib/supabase/env';
 import type { SeatNodeId } from '@/lib/three/layoutCContract';
 import type { SeatPort, SeatRequestOutcome } from '@/lib/three/seatPort';
@@ -197,4 +198,26 @@ export function releaseSeatOnUnload(
   } catch {
     // The page is going away; there is nothing left to report to.
   }
+}
+
+/** The shared lock when online, otherwise the plan-02 local port. */
+export function chooseSeatPort(args: {
+  online: boolean;
+  makeOnline: () => SeatPort & { dispose(): void };
+  makeLocal: () => SeatPort;
+}): SeatPort {
+  return args.online ? args.makeOnline() : args.makeLocal();
+}
+
+/**
+ * Adapts the browser supabase-js client to SeatRpcClient. The one cast is on the
+ * args: the seat RPC args are typed per function in database.ts, and the
+ * SeatRpcClient union cannot be narrowed to them without a switch.
+ */
+export function createSeatRpcClient(
+  supabase: ReturnType<typeof createBrowserSupabaseClient>
+): SeatRpcClient {
+  return {
+    rpc: (fn, args) => supabase.rpc(fn, args as never),
+  };
 }
