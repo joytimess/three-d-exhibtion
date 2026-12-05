@@ -25,6 +25,7 @@ import {
 import { useExhibitionStore } from '@/stores/exhibitionStore';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { useVrStore } from '@/stores/vrStore';
+import { useNoticeStore } from '@/stores/noticeStore';
 import { THEME_HEX } from '@/lib/constants/theme';
 import { HERO_NODE_NAMES } from '@/lib/three/layoutCContract';
 import type { BoothWithCategory, InteractionType, SpinAxis } from '@/types/database';
@@ -657,6 +658,82 @@ function VrLowerDock3D({
   );
 }
 
+/**
+ * raycastIgnore is the contract tag; ignoreGaze is what gazeEngine reads. Both are set
+ * so the panel is skipped by gaze whichever one a reader checks.
+ */
+export const VR_NOTICE_PANEL_USER_DATA = {
+  raycastIgnore: true,
+  ignoreGaze: true,
+} as const;
+export const NOTICE_PANEL_Y_OFFSET_M = 0.35;
+const NOTICE_PANEL_WIDTH_M = 1.6;
+const NOTICE_PANEL_HEIGHT_M = 0.32;
+const scratchNoticeForward = new THREE.Vector3();
+const noRaycast = () => {};
+
+/**
+ * Seat toasts in VR. NoticeToast (DOM) owns the 3 s timer and clearNotice; this panel
+ * only reads the store and follows the camera, so it never outlives the notice.
+ */
+export function VrNoticePanel(): React.JSX.Element | null {
+  const mode = useVrStore((s) => s.mode);
+  const notice = useNoticeStore((s) => s.notice);
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame(({ camera }) => {
+    const group = groupRef.current;
+    if (!group) return;
+    camera.getWorldDirection(scratchNoticeForward);
+    scratchNoticeForward.y = 0;
+    if (scratchNoticeForward.lengthSq() < 1e-8) return;
+    scratchNoticeForward.normalize();
+    group.position.set(
+      camera.position.x + scratchNoticeForward.x * PANEL_DISTANCE_METERS,
+      camera.position.y + NOTICE_PANEL_Y_OFFSET_M,
+      camera.position.z + scratchNoticeForward.z * PANEL_DISTANCE_METERS
+    );
+    // The panel's front faces +Z, so turn it to face back toward the camera.
+    group.rotation.set(
+      0,
+      Math.atan2(-scratchNoticeForward.x, -scratchNoticeForward.z),
+      0
+    );
+  });
+
+  if (mode !== 'vr' || !notice) {
+    return null;
+  }
+
+  return (
+    <group
+      ref={groupRef}
+      name="VrNotice_Panel"
+      userData={{ ...VR_NOTICE_PANEL_USER_DATA }}
+    >
+      <mesh raycast={noRaycast}>
+        <planeGeometry args={[NOTICE_PANEL_WIDTH_M, NOTICE_PANEL_HEIGHT_M]} />
+        <meshBasicMaterial
+          color="#1f1b16"
+          transparent
+          opacity={0.85}
+          depthWrite={false}
+        />
+      </mesh>
+      <Text
+        position={[0, 0, 0.001]}
+        fontSize={0.07}
+        maxWidth={NOTICE_PANEL_WIDTH_M - 0.2}
+        color="#f5efe6"
+        anchorX="center"
+        anchorY="middle"
+      >
+        {notice.text}
+      </Text>
+    </group>
+  );
+}
+
 export function VrWorldPanels({
   onSendQuickChat,
   onStandUp,
@@ -687,6 +764,7 @@ export function VrWorldPanels({
           onStandUp={onStandUp}
         />
       )}
+      <VrNoticePanel />
     </group>
   );
 }
