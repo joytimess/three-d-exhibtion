@@ -43,6 +43,7 @@ import {
   type ForcedCameraTarget,
 } from '@/components/three/NonVrControls';
 import { SceneLoader } from '@/components/three/SceneLoader';
+import { SceneDiagnostics } from '@/components/three/SceneDiagnostics';
 import { SofaInteraction } from '@/components/three/SofaInteraction';
 import { VrStereoRenderer } from '@/components/three/VrStereoRenderer';
 import {
@@ -758,6 +759,7 @@ export function ExhibitionExperience({
     <main className="relative h-screen w-screen overflow-hidden bg-canvas text-ink">
       <SceneLoader className="h-full w-full">
         <WindowSkybox />
+        <SceneDiagnostics />
         {usePreTour &&
           preTourItems.map((item) => (
             <AssetProbe key={`${preTourAttempt}:${item.id}`} item={item} />
