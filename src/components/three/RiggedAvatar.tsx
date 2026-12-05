@@ -15,18 +15,10 @@ import {
   type AvatarTransform,
 } from '@/lib/multiplayer/avatarMotion';
 import { resolveAvatarPreset } from '@/lib/multiplayer/avatarPresets';
-import {
-  isAvatarWithinProximity,
-  type AvatarState,
-} from '@/lib/multiplayer/protocol';
+import type { AvatarState } from '@/lib/multiplayer/protocol';
 import { clampFrameDelta } from '@/lib/three/rpm';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { ChatBubble3D } from './ChatBubble3D';
-
-export interface RemoteAvatarsLayerProps {
-  cameraSegment: number;
-  segmentCount: number;
-}
 
 export interface AvatarRigHandle {
   root: THREE.Object3D;
@@ -216,20 +208,25 @@ export function RiggedAvatar({ playerId }: RiggedAvatarProps): React.JSX.Element
   );
 }
 
-export function RemoteAvatarsLayer({
-  cameraSegment,
-  segmentCount,
-}: RemoteAvatarsLayerProps): React.JSX.Element {
-  const remotePlayerIds = useMultiplayerStore((s) => s.remotePlayerIds);
-  const remotePlayers = useMultiplayerStore((s) => s.remotePlayers);
+/**
+ * Every remote visitor is drawn. A room holds at most 20 players, so the old
+ * proximity culling is gone (plan-03 Task 1). The local avatar is never drawn.
+ */
+export function selectRenderableRemoteIds(
+  ids: readonly string[],
+  localId: string | null
+): string[] {
+  return ids.filter((id) => id !== localId);
+}
 
-  const visibleIds = useMemo(() => {
-    return remotePlayerIds.filter((id) => {
-      const player = remotePlayers[id];
-      if (!player) return false;
-      return isAvatarWithinProximity(player.pose.z, cameraSegment, segmentCount);
-    });
-  }, [remotePlayerIds, remotePlayers, cameraSegment, segmentCount]);
+export function RemoteAvatarsLayer(): React.JSX.Element {
+  const remotePlayerIds = useMultiplayerStore((s) => s.remotePlayerIds);
+  const localId = useMultiplayerStore((s) => s.localPlayer?.id ?? null);
+
+  const visibleIds = useMemo(
+    () => selectRenderableRemoteIds(remotePlayerIds, localId),
+    [remotePlayerIds, localId]
+  );
 
   return (
     <group name="Remote_Avatars_Layer">

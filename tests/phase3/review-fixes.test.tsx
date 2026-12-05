@@ -147,7 +147,7 @@ describe('Phase 3 Code Review Regression Fixes (Critical & Important)', () => {
     // Presence sync fires with stale initial track() coordinates (x: 0, z: 4)
     mock.setPresenceState({
       'player-1': [{ id: 'player-1', x: 0, y: 1.6, z: 4, yaw: 0 }],
-      'player-2': [{ id: 'player-2', nickname: 'Bob', avatarPreset: 'amber', x: 0, y: 1.6, z: 4, yaw: 0, state: 'sitting', seatId: 'Seat_02' }],
+      'player-2': [{ id: 'player-2', nickname: 'Bob', avatarPreset: 'amber', x: 0, y: 1.6, z: 4, yaw: 0, state: 'sitting', seatId: 'Seat_Lounge_02' }],
     });
     mock.emitPresence('sync');
 
@@ -157,7 +157,7 @@ describe('Phase 3 Code Review Regression Fixes (Critical & Important)', () => {
     expect(afterSync?.yaw).toBe(1.2);
     // Metadata/state updates still merge cleanly
     expect(afterSync?.state).toBe('sitting');
-    expect(afterSync?.seatId).toBe('Seat_02');
+    expect(afterSync?.seatId).toBe('Seat_Lounge_02');
 
     // Presence join event arriving for already-present player-2 also preserves live coordinates
     mock.emitPresence('join', {
@@ -233,7 +233,7 @@ describe('Phase 3 Code Review Regression Fixes (Critical & Important)', () => {
 
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { container } = render(
-      React.createElement(RemoteAvatarsLayer, { cameraSegment: 0, segmentCount: 2 })
+      React.createElement(RemoteAvatarsLayer)
     );
     const avatarGroup = container.querySelector('[name="Remote_Avatar_peer-evil-preset"]');
     expect(avatarGroup).not.toBeNull();
@@ -302,7 +302,7 @@ describe('Phase 3 Code Review Regression Fixes (Critical & Important)', () => {
 
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { container } = render(
-      React.createElement(RemoteAvatarsLayer, { cameraSegment: 0, segmentCount: 2 })
+      React.createElement(RemoteAvatarsLayer)
     );
 
     const rootEl = container.querySelector('[name="Remote_Avatar_mover-1"]');

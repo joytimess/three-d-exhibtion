@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AVATAR_CULL_MAX_DISTANCE,
   BROADCAST_INTERVAL_MS,
   BUBBLE_TTL_MS,
   CHAT_COOLDOWN_MS,
@@ -8,7 +7,6 @@ import {
   ROOM_MAX_PLAYERS,
   canSendChat,
   computeReconnectDelayMs,
-  isAvatarWithinProximity,
   sanitizeChatText,
   selectShardRoom,
   shouldBroadcastPose,
@@ -17,12 +15,11 @@ import {
 describe('Task 1: Multiplayer Protocol, Room Sharding, Chat Sanitization & Proximity', () => {
   describe('protocol constants', () => {
     it('exports expected Phase 3 limits within PRD bounds', () => {
-      expect(ROOM_MAX_PLAYERS).toBe(25);
-      expect(BROADCAST_INTERVAL_MS).toBe(80);
+      expect(ROOM_MAX_PLAYERS).toBe(20);
+      expect(BROADCAST_INTERVAL_MS).toBe(60);
       expect(CHAT_MAX_LENGTH).toBe(100);
       expect(CHAT_COOLDOWN_MS).toBe(1800);
       expect(BUBBLE_TTL_MS).toBe(6000);
-      expect(AVATAR_CULL_MAX_DISTANCE).toBe(2);
     });
   });
 
@@ -60,11 +57,11 @@ describe('Task 1: Multiplayer Protocol, Room Sharding, Chat Sanitization & Proxi
   });
 
   describe('shouldBroadcastPose', () => {
-    it('throttles broadcasts faster than 80ms (~12.5 Hz)', () => {
+    it('throttles broadcasts faster than 60ms (~16.7 Hz)', () => {
       expect(shouldBroadcastPose(1000, 1050)).toBe(false);
-      expect(shouldBroadcastPose(1000, 1079)).toBe(false);
-      expect(shouldBroadcastPose(1000, 1080)).toBe(true);
-      expect(shouldBroadcastPose(1000, 1120)).toBe(true);
+      expect(shouldBroadcastPose(1000, 1059)).toBe(false);
+      expect(shouldBroadcastPose(1000, 1060)).toBe(true);
+      expect(shouldBroadcastPose(1000, 1100)).toBe(true);
     });
 
     it('allows initial broadcast when lastSentAt is 0 and rejects backward clock skew', () => {
@@ -107,20 +104,6 @@ describe('Task 1: Multiplayer Protocol, Room Sharding, Chat Sanitization & Proxi
       expect(canSendChat(1000, 2799)).toBe(false);
       expect(canSendChat(1000, 2800)).toBe(true);
       expect(canSendChat(1000, 900)).toBe(false);
-    });
-  });
-
-  describe('isAvatarWithinProximity', () => {
-    it('renders avatars at distance d <= 2 segments and culls d >= 3 segments', () => {
-      expect(isAvatarWithinProximity(-25, 0, 5)).toBe(true);
-      expect(isAvatarWithinProximity(-37, 0, 5)).toBe(false);
-      expect(isAvatarWithinProximity(-37, 2, 5)).toBe(true);
-      expect(isAvatarWithinProximity(4, 2, 5)).toBe(true);
-      expect(isAvatarWithinProximity(4, 3, 5)).toBe(false);
-    });
-
-    it('returns false for non-finite coordinates', () => {
-      expect(isAvatarWithinProximity(Number.NaN, 0, 5)).toBe(false);
     });
   });
 

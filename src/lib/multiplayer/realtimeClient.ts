@@ -11,6 +11,7 @@ import {
   type ChatMessagePayload,
   type PlayerPosePayload,
 } from '@/lib/multiplayer/protocol';
+import type { SeatNodeId } from '@/lib/three/layoutCContract';
 import { createBrowserSupabaseClient } from '@/lib/supabase/client';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 
@@ -47,7 +48,7 @@ export interface LocalPlayerConnectConfig {
   z?: number;
   yaw?: number;
   state?: AvatarState;
-  seatId?: string | null;
+  seatId?: SeatNodeId | null;
 }
 
 export interface ExhibitionRealtimeClientOptions {
@@ -66,7 +67,7 @@ interface LastTransmittedPose {
   z: number;
   yaw: number;
   state: AvatarState;
-  seatId: string | null;
+  seatId: SeatNodeId | null;
 }
 
 function hasPoseChanged(
@@ -575,7 +576,7 @@ export class ExhibitionRealtimeClient {
 
   updatePresenceState(
     state: AvatarState,
-    seatId: string | null = null
+    seatId: SeatNodeId | null = null
   ): void {
     const storeState = this.store.getState();
     storeState.setLocalState(state, seatId);

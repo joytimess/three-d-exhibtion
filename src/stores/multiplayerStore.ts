@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { STANDING_EYE_HEIGHT, SEGMENT_LENGTH } from '@/lib/constants/exhibition';
+import { isSeatNodeId, type SeatNodeId } from '@/lib/three/layoutCContract';
 import {
   DEFAULT_AVATAR_PRESET_ID,
   resolveAvatarPreset,
@@ -38,7 +39,7 @@ export interface LocalPlayerState {
   nickname: string;
   avatarPreset: string;
   state: AvatarState;
-  seatId: string | null;
+  seatId: SeatNodeId | null;
   activeBubble: ActiveBubble | null;
   lastChatAt: number | null;
 }
@@ -48,7 +49,7 @@ export interface SetLocalPlayerInput {
   nickname: string;
   avatarPreset: string;
   state?: AvatarState;
-  seatId?: string | null;
+  seatId?: SeatNodeId | null;
 }
 
 export interface MultiplayerStoreState {
@@ -64,7 +65,7 @@ export interface MultiplayerStoreState {
   setRoomId: (roomId: string) => void;
   setConnectionStatus: (status: ConnectionStatus) => void;
   setLocalPlayer: (player: SetLocalPlayerInput | null) => void;
-  setLocalState: (state: AvatarState, seatId?: string | null) => void;
+  setLocalState: (state: AvatarState, seatId?: SeatNodeId | null) => void;
   upsertRemotePose: (pose: PlayerPosePayload) => void;
   syncPresenceIds: (
     activeIds: string[],
@@ -152,6 +153,11 @@ function isValidAvatarState(value: unknown): value is AvatarState {
   return value === 'idle' || value === 'walking' || value === 'sitting';
 }
 
+/** Remote seat ids are untrusted: anything outside the 10 contract seats becomes null. */
+function sanitizeSeatId(value: unknown): SeatNodeId | null {
+  return isSeatNodeId(value) ? value : null;
+}
+
 function normalizePose(
   id: string,
   raw: Partial<PlayerPosePayload>,
@@ -195,7 +201,7 @@ function normalizePose(
     state: isValidAvatarState(raw.state) ? raw.state : fallback?.state ?? 'idle',
     seatId:
       raw.seatId !== undefined
-        ? raw.seatId ?? null
+        ? sanitizeSeatId(raw.seatId)
         : fallback?.seatId ?? null,
     sentAt:
       typeof raw.sentAt === 'number' && Number.isFinite(raw.sentAt)
@@ -221,7 +227,7 @@ function mergePresenceMetadataIntoPose(
     : existing.state;
   const nextSeatId =
     presencePatch.seatId !== undefined
-      ? presencePatch.seatId ?? null
+      ? sanitizeSeatId(presencePatch.seatId)
       : nextState === 'sitting'
         ? existing.seatId ?? null
         : null;

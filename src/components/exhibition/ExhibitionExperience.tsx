@@ -46,6 +46,7 @@ import {
 } from '@/components/three/NonVrControls';
 import { SceneLoader } from '@/components/three/SceneLoader';
 import { FootprintMarker } from '@/components/three/FootprintMarker';
+import { isSeatNodeId, type SeatNodeId } from '@/lib/three/layoutCContract';
 import { SceneDiagnostics } from '@/components/three/SceneDiagnostics';
 import {
   SofaInteraction,
@@ -399,7 +400,8 @@ export function ExhibitionExperience({
     scratch.nickname = localPlayer.nickname;
     scratch.avatarPreset = localPlayer.avatarPreset;
     scratch.x = pose.position[0];
-    scratch.y = pose.position[1];
+    // Remote clients snap avatars to the floor; the outgoing height is always 0.
+    scratch.y = 0;
     scratch.z = pose.position[2];
     scratch.yaw = pose.yaw;
     scratch.state = localPlayer.state;
@@ -428,7 +430,7 @@ export function ExhibitionExperience({
 
   // Presence for seat changes: realtime when connected, otherwise the local store.
   const publishLocalPresence = useCallback(
-    (state: AvatarState, seatId: string | null) => {
+    (state: AvatarState, seatId: SeatNodeId | null) => {
       const client = realtimeClientRef.current;
       if (client) {
         client.updatePresenceState(state, seatId);
@@ -535,6 +537,11 @@ export function ExhibitionExperience({
           return;
         }
         case 'seat': {
+          // Only a contract seat can be sat in; any other gaze target is ignored.
+          if (!isSeatNodeId(action.id)) {
+            return;
+          }
+          const seatId = action.id;
           object.getWorldPosition(scratchGazePos);
           object.getWorldQuaternion(scratchGazeQuat);
           scratchGazeEuler.setFromQuaternion(scratchGazeQuat, 'YXZ');
@@ -545,9 +552,9 @@ export function ExhibitionExperience({
           seatedYawRef.current = sitPose.yaw;
           const client = realtimeClientRef.current;
           if (client) {
-            client.updatePresenceState('sitting', action.id);
+            client.updatePresenceState('sitting', seatId);
           } else {
-            useMultiplayerStore.getState().setLocalState('sitting', action.id);
+            useMultiplayerStore.getState().setLocalState('sitting', seatId);
           }
           vrStore.closeVrPanels();
           vrStore.requestVrTeleport(sitPose.position, sitPose.yaw);
@@ -766,10 +773,7 @@ export function ExhibitionExperience({
             onSelectModel={handleSelectModel}
           />
         ))}
-        <RemoteAvatarsLayer
-          cameraSegment={cameraSegment}
-          segmentCount={segmentCount}
-        />
+        <RemoteAvatarsLayer />
         <FootprintMarker />
         <SofaInteraction
           seatPort={seatPort}

@@ -1,4 +1,4 @@
-import { getCameraSegmentIndex } from '@/lib/three/layout';
+import type { SeatNodeId } from '@/lib/three/layoutCContract';
 
 export type AvatarState = 'idle' | 'walking' | 'sitting';
 
@@ -11,7 +11,7 @@ export interface PlayerPosePayload {
   z: number;
   yaw: number;
   state: AvatarState;
-  seatId?: string | null;
+  seatId?: SeatNodeId | null;
   sentAt: number;
 }
 
@@ -24,12 +24,11 @@ export interface ChatMessagePayload {
 }
 
 export const ROOM_PREFIX = 'exhibition-room-' as const;
-export const ROOM_MAX_PLAYERS = 25 as const;
-export const BROADCAST_INTERVAL_MS = 80 as const;
+export const ROOM_MAX_PLAYERS = 20 as const;
+export const BROADCAST_INTERVAL_MS = 60 as const;
 export const CHAT_MAX_LENGTH = 100 as const;
 export const CHAT_COOLDOWN_MS = 1800 as const;
 export const BUBBLE_TTL_MS = 6000 as const;
-export const AVATAR_CULL_MAX_DISTANCE = 2 as const;
 export const RECONNECT_BASE_DELAY_MS = 1000 as const;
 export const RECONNECT_MAX_DELAY_MS = 16_000 as const;
 export const NICKNAME_MAX_LENGTH = 24 as const;
@@ -145,25 +144,6 @@ export function canSendChat(lastSentAt: number | null, now: number): boolean {
     return false;
   }
   return now - lastSentAt >= CHAT_COOLDOWN_MS;
-}
-
-export function isAvatarWithinProximity(
-  avatarZ: number,
-  cameraSegment: number,
-  segmentCount: number
-): boolean {
-  if (!Number.isFinite(avatarZ) || !Number.isFinite(cameraSegment)) {
-    return false;
-  }
-  const safeSegments = Number.isFinite(segmentCount)
-    ? Math.max(1, Math.floor(segmentCount))
-    : 1;
-  const clampedCamSeg = Math.min(
-    safeSegments - 1,
-    Math.max(0, Math.floor(cameraSegment))
-  );
-  const avatarSegment = getCameraSegmentIndex(avatarZ, safeSegments);
-  return Math.abs(avatarSegment - clampedCamSeg) <= AVATAR_CULL_MAX_DISTANCE;
 }
 
 export function computeReconnectDelayMs(attempt: number): number {

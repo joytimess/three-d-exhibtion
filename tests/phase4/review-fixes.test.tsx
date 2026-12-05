@@ -1,5 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SeatNodeId } from '@/lib/three/layoutCContract';
 import {
   act,
   cleanup,
@@ -150,7 +151,7 @@ vi.mock('@/lib/multiplayer/realtimeClient', () => ({
     connect = vi.fn();
     disconnect = vi.fn();
     broadcastPose = vi.fn();
-    updatePresenceState = vi.fn((state: 'idle' | 'walking' | 'sitting', seatId: string | null) => {
+    updatePresenceState = vi.fn((state: 'idle' | 'walking' | 'sitting', seatId: SeatNodeId | null) => {
       useMultiplayerStore.getState().setLocalState(state, seatId);
     });
     sendChat = vi.fn(() => true);
@@ -300,7 +301,7 @@ describe('Phase 4 Code Review Regression Fixes (RED -> GREEN)', () => {
       nickname: 'Seated VR',
       avatarPreset: 'cyan',
       state: 'sitting',
-      seatId: 'Seat_01',
+      seatId: 'Seat_Lounge_01',
     });
     useVrStore.getState().enterVr('Seated VR');
     useVrStore.getState().openVrInspect('booth-1', 30, 120);
@@ -357,10 +358,10 @@ describe('Phase 4 Code Review Regression Fixes (RED -> GREEN)', () => {
       })
     );
 
-    // Simulate sitting on Seat_01 in Non-VR: the seat port publishes 'sitting'
+    // Simulate sitting on Seat_Lounge_01 in Non-VR: the seat port publishes 'sitting'
     // when the seat is granted, then the camera transition is handed over.
     act(() => {
-      useMultiplayerStore.getState().setLocalState('sitting', 'Seat_01');
+      useMultiplayerStore.getState().setLocalState('sitting', 'Seat_Lounge_01');
       sofaInteractionOnSitSpy.current?.({
         position: [0, 1.18, -6],
         yaw: 0,

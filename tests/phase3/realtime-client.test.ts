@@ -95,7 +95,7 @@ describe('Task 2: Multiplayer Store & Supabase Realtime Client', () => {
     useMultiplayerStore.getState().reset();
   });
 
-  it('throttles broadcastPose to 80ms (~12.5 Hz) so 10 rapid calls send only 1 broadcast', () => {
+  it('throttles broadcastPose to 60ms (~16.7 Hz) so 10 rapid calls send only 1 broadcast', () => {
     let now = 1000;
     const { supabase, channels } = createMockSupabase();
     const client = new ExhibitionRealtimeClient({
@@ -111,7 +111,7 @@ describe('Task 2: Multiplayer Store & Supabase Realtime Client', () => {
     channels[0].emitStatus('SUBSCRIBED');
 
     for (let i = 0; i < 10; i++) {
-      now = 1000 + i * 7; // 63ms span (< 80ms)
+      now = 1000 + i * 6; // 54ms span (< 60ms)
       client.broadcastPose({
         id: 'player-1',
         nickname: 'Alice',
@@ -134,8 +134,8 @@ describe('Task 2: Multiplayer Store & Supabase Realtime Client', () => {
       })
     );
 
-    // After 80ms elapses, next pose is allowed through
-    now = 1080;
+    // After 60ms elapses, next pose is allowed through
+    now = 1060;
     client.broadcastPose({
       id: 'player-1',
       nickname: 'Alice',
@@ -342,9 +342,9 @@ describe('Task 2: Multiplayer Store & Supabase Realtime Client', () => {
     expect(useMultiplayerStore.getState().connectionStatus).toBe('disconnected');
   });
 
-  it('auto-shards to exhibition-room-2 when initial room already has 25+ other players', () => {
+  it('auto-shards to exhibition-room-2 when initial room already has 20+ other players', () => {
     const { supabase, channels } = createMockSupabase();
-    const client = new ExhibitionRealtimeClient({ supabase, maxPlayers: 25 });
+    const client = new ExhibitionRealtimeClient({ supabase, maxPlayers: 20 });
 
     client.connect('exhibition-room-1', {
       id: 'player-new',
@@ -353,11 +353,11 @@ describe('Task 2: Multiplayer Store & Supabase Realtime Client', () => {
     });
     channels[0].emitStatus('SUBSCRIBED');
 
-    // Simulate 25 other players already in exhibition-room-1 + local player
+    // Simulate 20 other players already in exhibition-room-1 + local player
     const crowded: Record<string, Array<Record<string, unknown>>> = {
       'player-new': [{ id: 'player-new' }],
     };
-    for (let i = 1; i <= 25; i++) {
+    for (let i = 1; i <= 20; i++) {
       crowded[`other-${i}`] = [{ id: `other-${i}` }];
     }
     channels[0].presenceState = crowded;
@@ -424,17 +424,17 @@ describe('Task 2: Multiplayer Store & Supabase Realtime Client', () => {
     channels[0].track.mockClear();
     channels[0].send.mockClear();
 
-    client.updatePresenceState('sitting', 'Seat_01');
+    client.updatePresenceState('sitting', 'Seat_Lounge_01');
     expect(useMultiplayerStore.getState().localPlayer?.state).toBe('sitting');
-    expect(useMultiplayerStore.getState().localPlayer?.seatId).toBe('Seat_01');
+    expect(useMultiplayerStore.getState().localPlayer?.seatId).toBe('Seat_Lounge_01');
     expect(channels[0].track).toHaveBeenCalledWith(
-      expect.objectContaining({ state: 'sitting', seatId: 'Seat_01' })
+      expect.objectContaining({ state: 'sitting', seatId: 'Seat_Lounge_01' })
     );
     expect(channels[0].send).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'broadcast',
         event: 'pose',
-        payload: expect.objectContaining({ state: 'sitting', seatId: 'Seat_01' }),
+        payload: expect.objectContaining({ state: 'sitting', seatId: 'Seat_Lounge_01' }),
       })
     );
 

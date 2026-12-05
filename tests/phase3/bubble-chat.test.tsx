@@ -195,7 +195,7 @@ describe('Task 5: 3D Billboard Bubble Chat (CanvasTexture + Auto-Dispose) & 2D C
 
       // Sitting state displays "Berdiri" button and invokes onStandUp
       act(() => {
-        useMultiplayerStore.getState().setLocalState('sitting', 'Seat_01');
+        useMultiplayerStore.getState().setLocalState('sitting', 'Seat_Lounge_01');
       });
 
       const standBtn = screen.getByRole('button', { name: /berdiri/i });

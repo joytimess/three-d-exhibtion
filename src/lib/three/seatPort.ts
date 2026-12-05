@@ -17,7 +17,7 @@ export interface SeatPort {
   release(seatId: SeatNodeId): void;
 }
 
-export type PresencePublisher = (state: AvatarState, seatId: string | null) => void;
+export type PresencePublisher = (state: AvatarState, seatId: SeatNodeId | null) => void;
 
 const storePublisher: PresencePublisher = (state, seatId) => {
   useMultiplayerStore.getState().setLocalState(state, seatId);
