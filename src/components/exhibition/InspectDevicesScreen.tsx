@@ -12,6 +12,7 @@ import {
   detectDeviceCapabilities,
   type DeviceCapabilities,
 } from '@/lib/vr/deviceCheck';
+import { ReadinessPill } from './ReadinessPill';
 import { enterExperience } from '@/lib/vr/enterExperience';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { useVrStore } from '@/stores/vrStore';
@@ -43,6 +44,7 @@ export function InspectDevicesScreen({
   const [isRequestingVr, setIsRequestingVr] = useState(false);
 
   const fallbackNotice = useVrStore((s) => s.fallbackNotice);
+  const connectionStatus = useMultiplayerStore((s) => s.connectionStatus);
 
   useEffect(() => {
     setCapabilities(detectDeviceCapabilities());
@@ -86,20 +88,16 @@ export function InspectDevicesScreen({
   return (
     <section
       aria-label="Inspect Devices"
-      className="flex min-h-screen w-full items-center justify-center bg-canvas px-4 py-10 text-ink"
+      className="flex min-h-screen w-full items-center justify-center bg-canvas px-4 py-8 text-ink"
     >
-      <div className="w-full max-w-xl rounded-2xl border border-line bg-surface p-6 shadow-xl sm:p-8">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="font-mono text-xs font-bold uppercase tracking-widest text-ink-soft">
-              Inspect Devices
-            </p>
-            <h1 className="mt-1 font-display text-3xl font-bold uppercase tracking-tight text-ink">
-              Masuk Ruang Pameran 3D
+      <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-xl sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="font-display text-3xl font-bold uppercase leading-none tracking-tight text-ink">
+              Masuk Ruang Pameran
             </h1>
             <p className="mt-1.5 text-sm text-ink-soft">
-              Periksa dukungan perangkat Anda, masukkan nama tampilan, lalu pilih
-              mode kunjungan.
+              Masukkan nama tampilan, pilih karakter, lalu pilih mode kunjungan.
             </p>
           </div>
           <Link
@@ -110,72 +108,13 @@ export function InspectDevicesScreen({
           </Link>
         </div>
 
-        {/* Device Capability Diagnostics */}
-        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-line bg-canvas p-3">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-ink-soft">
-              WebGL 2.0
-            </p>
-            <p
-              className={`mt-1 text-sm font-semibold ${
-                capabilities === null
-                  ? 'text-ink-soft'
-                  : capabilities.webgl2
-                    ? 'text-success'
-                    : 'text-danger'
-              }`}
-            >
-              {capabilities === null
-                ? 'Memeriksa...'
-                : capabilities.webgl2
-                  ? 'Didukung'
-                  : 'Tidak Didukung'}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-line bg-canvas p-3">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-ink-soft">
-              Gyroscope (VR)
-            </p>
-            <p
-              className={`mt-1 text-sm font-semibold ${
-                capabilities === null
-                  ? 'text-ink-soft'
-                  : capabilities.hasDeviceOrientation
-                    ? 'text-success'
-                    : 'text-warning'
-              }`}
-            >
-              {capabilities === null
-                ? 'Memeriksa...'
-                : capabilities.hasDeviceOrientation
-                  ? capabilities.requiresIosOrientationPermission
-                    ? 'Siap (Izin iOS)'
-                    : 'Tersedia'
-                  : 'Tidak Tersedia'}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-line bg-canvas p-3">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-ink-soft">
-              Koneksi HTTPS
-            </p>
-            <p
-              className={`mt-1 text-sm font-semibold ${
-                capabilities === null
-                  ? 'text-ink-soft'
-                  : capabilities.isHttpsOrLocalhost
-                    ? 'text-success'
-                    : 'text-warning'
-              }`}
-            >
-              {capabilities === null
-                ? 'Memeriksa...'
-                : capabilities.isHttpsOrLocalhost
-                  ? 'Aman'
-                  : 'Butuh HTTPS'}
-            </p>
-          </div>
+        <div className="mt-4">
+          <ReadinessPill
+            webgl2={capabilities ? capabilities.webgl2 : null}
+            gyro={capabilities ? capabilities.hasDeviceOrientation : null}
+            connection={connectionStatus}
+            assets="ready"
+          />
         </div>
 
         {/* WebGL 2.0 Fallback Banner */}
@@ -205,7 +144,7 @@ export function InspectDevicesScreen({
         )}
 
         {/* Nickname Input */}
-        <div className="mt-6">
+        <div className="mt-5">
           <label
             htmlFor="inspect-nickname"
             className="block font-mono text-xs font-bold uppercase tracking-wider text-ink"
@@ -221,20 +160,17 @@ export function InspectDevicesScreen({
             placeholder="Tamu"
             className="mt-2 w-full rounded-xl border border-line bg-canvas px-4 py-2.5 text-sm text-ink placeholder:text-ink-soft/50 focus:border-ink focus:outline-none"
           />
-          <p className="mt-1 text-xs text-ink-soft">
-            Kosongkan untuk masuk sebagai &ldquo;Tamu&rdquo;.
-          </p>
         </div>
 
-        {/* 3 Low-Poly Avatar Preset Selector (FR-016) */}
-        <div className="mt-5">
+        {/* Avatar chips */}
+        <div className="mt-4">
           <p className="block font-mono text-xs font-bold uppercase tracking-wider text-ink">
             Pilih Preset Avatar
           </p>
           <div
             role="group"
             aria-label="Pilih Preset Avatar"
-            className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+            className="mt-2 flex flex-wrap gap-2"
           >
             {AVATAR_PRESETS.map((preset) => {
               const isSelected = selectedPreset === preset.id;
@@ -244,38 +180,35 @@ export function InspectDevicesScreen({
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setSelectedPreset(preset.id)}
-                  className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                     isSelected
-                      ? 'border-ink bg-accent text-ink shadow-sm'
+                      ? 'border-ink bg-accent text-ink'
                       : 'border-line bg-canvas text-ink-soft hover:border-ink'
                   }`}
                 >
                   <span
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-ink/25"
+                    aria-hidden="true"
+                    className="h-4 w-4 rounded-full border border-ink/25"
                     style={{ backgroundColor: preset.swatch }}
                   />
-                  <span className="min-w-0">
-                    <span className="block truncate text-xs font-semibold">
-                      {preset.label}
-                    </span>
-                  </span>
+                  {preset.label}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Entry Mode Buttons */}
-        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {/* Entry Mode Buttons (no pre-selection) */}
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
             type="button"
             disabled={!webglReady || isRequestingVr}
             onClick={handleEnterNonVr}
-            className="flex flex-col items-start rounded-xl border border-ink bg-ink px-4 py-3.5 text-left text-canvas transition hover:bg-ink-soft disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex flex-col items-start rounded-xl border border-ink bg-ink px-4 py-3 text-left text-canvas transition hover:bg-ink-soft disabled:cursor-not-allowed disabled:opacity-40"
           >
             <span className="text-sm font-bold">Mode Non-VR</span>
             <span className="mt-0.5 text-xs text-canvas/80">
-              Klik lantai / geser kamera (Desktop &amp; HP)
+              Klik lantai / geser kamera
             </span>
           </button>
 
@@ -283,23 +216,32 @@ export function InspectDevicesScreen({
             type="button"
             disabled={!vrReady || isRequestingVr}
             onClick={handleEnterVr}
-            className="flex flex-col items-start rounded-xl border border-ink bg-accent px-4 py-3.5 text-left text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex flex-col items-start rounded-xl border border-ink bg-accent px-4 py-3 text-left text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             <span className="text-sm font-bold">
               {isRequestingVr ? 'Meminta Izin Sensor...' : 'Mode VR Cardboard'}
             </span>
             <span className="mt-0.5 text-xs text-ink-soft">
-              Split-screen stereo + Gaze Reticle 1,5s
+              Split-screen stereo + Gaze Reticle
             </span>
           </button>
         </div>
 
         {capabilities && capabilities.webgl2 && !capabilities.hasDeviceOrientation && (
-          <p className="mt-3 text-center text-xs text-ink-soft">
-            Sensor gyroscope tidak terdeteksi pada perangkat ini. Gunakan Mode
-            Non-VR atau buka di smartphone dengan HTTPS untuk Mode VR Cardboard.
+          <p className="mt-3 text-xs text-ink-soft">
+            Sensor gyroscope tidak terdeteksi. Gunakan Mode Non-VR atau buka di
+            smartphone dengan HTTPS untuk Mode VR Cardboard.
           </p>
         )}
+
+        <p className="mt-4 text-center text-xs text-ink-soft">
+          <Link
+            href="/?replay=1"
+            className="underline underline-offset-4 hover:text-ink"
+          >
+            Lihat panduan
+          </Link>
+        </p>
       </div>
     </section>
   );

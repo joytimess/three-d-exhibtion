@@ -55,10 +55,16 @@ import {
   type CameraPose,
 } from '@/stores/exhibitionStore';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
-import { usePreTourStore } from '@/stores/preTourStore';
+import { selectBadBoothIds, usePreTourStore } from '@/stores/preTourStore';
+import { computeExhibitionAlerts } from '@/lib/exhibition/alerts';
+import {
+  detectDeviceCapabilities,
+  type DeviceCapabilities,
+} from '@/lib/vr/deviceCheck';
 import { useVrStore } from '@/stores/vrStore';
 import type { BoothWithCategory, Category } from '@/types/database';
 import { ChatHud2D } from './ChatHud2D';
+import { ExhibitionAlerts } from './ExhibitionAlerts';
 import { ExhibitionHud } from './ExhibitionHud';
 import { HintToast } from './HintToast';
 import { Inspect3DModal } from './Inspect3DModal';
@@ -66,6 +72,7 @@ import { InspectDevicesScreen } from './InspectDevicesScreen';
 import { LobbyDirectoryBoard } from './LobbyDirectoryBoard';
 import { PosterInspectModal } from './PosterInspectModal';
 import { PreTourLoader } from './PreTourLoader';
+import { ReadinessPill } from './ReadinessPill';
 
 export interface ExhibitionExperienceProps {
   initialBooths: BoothWithCategory[];
@@ -144,6 +151,11 @@ export function ExhibitionExperience({
   const preTourStatus = usePreTourStore((s) => s.status);
   const preTourItems = usePreTourStore((s) => s.items);
   const preTourAttempt = usePreTourStore((s) => s.attempt);
+  const preTourFailed = usePreTourStore((s) => s.failed);
+  const connectionStatus = useMultiplayerStore((s) => s.connectionStatus);
+  const [capabilities, setCapabilities] = useState<DeviceCapabilities | null>(
+    null
+  );
   const isTourReady = !usePreTour || preTourStatus === 'ready';
   const vrMode = useVrStore((s) => s.mode);
   const vrNickname = useVrStore((s) => s.nickname);
@@ -212,13 +224,20 @@ export function ExhibitionExperience({
     if (!trimmedParam || appliedDeepLinkRef.current === trimmedParam) {
       return;
     }
+    // With the pre-tour loader the building anchors must exist first (Layout C).
+    if (usePreTour && (!isTourReady || slotAnchors.length === 0)) {
+      return;
+    }
     appliedDeepLinkRef.current = trimmedParam;
 
-    const resolved = resolveDeepLinkSpawnPose(trimmedParam, initialBooths);
+    const resolved = resolveDeepLinkSpawnPose(
+      trimmedParam,
+      initialBooths,
+      slotAnchors.length > 0 ? slotAnchors : undefined
+    );
     if (!resolved) {
-      setFallbackNotice(
-        'Karya pada tautan tidak ditemukan atau belum tayang — Anda ditempatkan di Lobi Awal.'
-      );
+      // Not published / unknown id / no anchor: stay in the lobby spawn.
+      // ExhibitionAlerts explains why to the visitor.
       return;
     }
 
@@ -242,7 +261,25 @@ export function ExhibitionExperience({
         token: forcedTargetTokenRef.current,
       });
     }
-  }, [vrMode, initialBoothId, initialBooths, setFallbackNotice]);
+  }, [vrMode, initialBoothId, initialBooths, slotAnchors, usePreTour, isTourReady]);
+
+  useEffect(() => {
+    setCapabilities(detectDeviceCapabilities());
+  }, []);
+
+  const alerts = useMemo(
+    () =>
+      computeExhibitionAlerts({
+        initialBoothId,
+        booths: initialBooths,
+        anchoredSlots: slotAnchors.map((a) => a.slotIndex),
+        failedBoothIds: selectBadBoothIds({
+          items: preTourItems,
+          failed: preTourFailed,
+        }),
+      }),
+    [initialBoothId, initialBooths, slotAnchors, preTourItems, preTourFailed]
+  );
 
   // Connect to Supabase Realtime once the visitor leaves the Inspect Devices screen and assets are ready
   const isInGallery = vrMode !== 'select';
@@ -777,7 +814,25 @@ export function ExhibitionExperience({
             onToggleDirectory={() => setIsDirectoryOpen((prev) => !prev)}
             isDirectoryOpen={isDirectoryOpen}
             onChangeMode={exitToSelect}
-            readiness={null}
+            readiness={
+              <ReadinessPill
+                webgl2={capabilities ? capabilities.webgl2 : null}
+                gyro={capabilities ? capabilities.hasDeviceOrientation : null}
+                connection={connectionStatus}
+                assets={
+                  preTourStatus === 'error'
+                    ? 'error'
+                    : isTourReady
+                      ? 'ready'
+                      : 'loading'
+                }
+              />
+            }
+          />
+
+          <ExhibitionAlerts
+            deepLinkMissing={alerts.deepLinkMissing}
+            badBoothCount={alerts.badBoothCount}
           />
 
           {activeModal === 'none' && (
