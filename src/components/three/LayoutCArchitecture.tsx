@@ -12,10 +12,11 @@ import {
   extractLayoutCAnchors,
 } from '@/lib/three/layoutC';
 import { buildLayoutCRegistry } from '@/lib/three/layoutCRegistry';
+import { configureMuseumShadowsAndLighting } from '@/lib/three/lightingConfig';
 import { useExhibitionStore } from '@/stores/exhibitionStore';
 import { KioskMapBlink } from './KioskMapBlink';
 
-export function LayoutCArchitecture(): React.JSX.Element {
+function LayoutCArchitectureInner(): React.JSX.Element {
   const { scene } = useGLTF(MUSEUM_LAYOUT_URL);
   const setLayoutAnchors = useExhibitionStore((s) => s.setLayoutAnchors);
   const setLayoutRegistry = useExhibitionStore((s) => s.setLayoutRegistry);
@@ -40,6 +41,8 @@ export function LayoutCArchitecture(): React.JSX.Element {
       makeInvisibleRaycastable(built.registry.hero.collider);
       built.registry.hero.collider.userData.interactable = 'hero';
     }
+
+    configureMuseumShadowsAndLighting(scene);
 
     const extracted = extractLayoutCAnchors(scene);
     return {
@@ -109,3 +112,13 @@ export function LayoutCArchitecture(): React.JSX.Element {
     </group>
   );
 }
+
+/**
+ * Memoised on purpose. The effect cleanup above calls `useGLTF.clear`, so any
+ * later read of this component suspends and reloads the GLB. Under StrictMode
+ * the cleanup runs while the component is still mounted, and the parent's
+ * registry update re-renders it: without memo that reload loop runs forever and
+ * hides the museum (`display:none`) on every cycle. This component takes no
+ * props, so memo stops the parent's re-render from reading the cache again.
+ */
+export const LayoutCArchitecture = React.memo(LayoutCArchitectureInner);

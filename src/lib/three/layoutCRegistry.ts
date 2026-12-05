@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import {
+  BENCH_SEAT_IDS,
   DIRECTORY_MAP_MATERIAL_NAME,
   DIRECTORY_TOTEM_NODE_NAME,
   HERO_NODE_NAMES,
   LAYOUT_C_REQUIRED_NODE_NAMES,
+  SEAT_FURNITURE_NODE_NAMES,
   SEAT_NODE_IDS,
+  type BenchSeatNodeId,
+  type GlbSeatNodeId,
   type SeatNodeId,
   slotNodeName,
 } from '@/lib/three/layoutCContract';
@@ -17,10 +21,13 @@ export interface SeatAnchorC {
   nodeYaw: number;
 }
 
+export type SeatAnchorMap = Record<GlbSeatNodeId, SeatAnchorC> &
+  Partial<Record<BenchSeatNodeId, SeatAnchorC>>;
+
 export interface LayoutCRegistry {
   slotModels: THREE.Object3D[];
   slotPosters: THREE.Mesh[];
-  seats: Record<SeatNodeId, SeatAnchorC>;
+  seats: SeatAnchorMap;
   navFloor: THREE.Mesh;
   colliderWall: THREE.Mesh;
   hero: {
@@ -48,6 +55,11 @@ const REQUIRED_SET = new Set<string>(LAYOUT_C_REQUIRED_NODE_NAMES);
 const scratchQuat = new THREE.Quaternion();
 const scratchEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const scratchPos = new THREE.Vector3();
+const BENCH_SEAT_LOCAL_OFFSETS: readonly [BenchSeatNodeId, number][] = [
+  [BENCH_SEAT_IDS[0], -0.42],
+  [BENCH_SEAT_IDS[1], 0.42],
+];
+const BENCH_SEAT_HEIGHT_M = 0.45;
 
 function findDirectoryMaterial(
   totem: THREE.Object3D | undefined
@@ -88,8 +100,13 @@ export function buildLayoutCRegistry(root: THREE.Object3D): RegistryBuildResult 
   root.updateMatrixWorld(true);
 
   const found = new Map<string, THREE.Object3D>();
+  let benchObj: THREE.Object3D | undefined;
   root.traverse((obj) => {
-    if (!obj.name || !REQUIRED_SET.has(obj.name) || found.has(obj.name)) return;
+    if (!obj.name) return;
+    if (obj.name === SEAT_FURNITURE_NODE_NAMES.bench && !benchObj) {
+      benchObj = obj;
+    }
+    if (!REQUIRED_SET.has(obj.name) || found.has(obj.name)) return;
     found.set(obj.name, obj);
   });
 
@@ -113,9 +130,25 @@ export function buildLayoutCRegistry(root: THREE.Object3D): RegistryBuildResult 
 
   const get = (name: string): THREE.Object3D => found.get(name) as THREE.Object3D;
 
-  const seats = {} as Record<SeatNodeId, SeatAnchorC>;
+  const seats = {} as SeatAnchorMap;
   for (const id of SEAT_NODE_IDS) {
     seats[id] = anchorOf(id, get(id));
+  }
+
+  // Derive two sittable spots on the wooden bench (`OBJ_KaryaSelatan_Bench`)
+  // when present in the scene, aligned with its world transform at y = 0.45 m.
+  if (benchObj) {
+    benchObj.getWorldQuaternion(scratchQuat);
+    scratchEuler.setFromQuaternion(scratchQuat, 'YXZ');
+    const benchYaw = scratchEuler.y;
+    for (const [seatId, localX] of BENCH_SEAT_LOCAL_OFFSETS) {
+      scratchPos.set(localX, BENCH_SEAT_HEIGHT_M, 0).applyMatrix4(benchObj.matrixWorld);
+      seats[seatId] = {
+        id: seatId,
+        position: [scratchPos.x, scratchPos.y, scratchPos.z],
+        nodeYaw: benchYaw,
+      };
+    }
   }
 
   return {

@@ -51,9 +51,14 @@ export default function SceneCanvas({
   return (
     <div className={className}>
       <Canvas
+        shadows="soft"
         dpr={[1, 2]}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
-        onCreated={({ gl }) => applyHybridToneMapping(gl)}
+        onCreated={({ gl, camera }) => {
+          applyHybridToneMapping(gl);
+          camera.rotation.order = 'YXZ';
+          camera.rotation.set(0, LAYOUT_C_SPAWN.yaw, 0);
+        }}
         camera={{
           fov: 70,
           near: 0.1,

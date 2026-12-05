@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HERO_MODEL_URL, MUSEUM_LAYOUT_URL } from '@/lib/constants/exhibition';
@@ -31,6 +31,18 @@ function materialOf(obj: THREE.Object3D): THREE.MeshStandardMaterial {
 /** `useGLTF.clear` is attached to the mock by the vi.mock factory above. */
 function gltfClearMock(): ReturnType<typeof vi.fn> {
   return (useGLTFMock as unknown as { clear: ReturnType<typeof vi.fn> }).clear;
+}
+
+/** Mirrors ExhibitionExperience: subscribes to the registry and renders the architecture under Suspense. */
+function LayoutArchitectureHost(): React.JSX.Element {
+  const registry = useExhibitionStore((s) => s.layoutRegistry);
+  return (
+    <div data-registry={registry ? 'set' : 'none'}>
+      <React.Suspense fallback={null}>
+        <LayoutCArchitecture />
+      </React.Suspense>
+    </div>
+  );
 }
 
 describe('LayoutCArchitecture: registry publishing', () => {
@@ -114,5 +126,44 @@ describe('LayoutCArchitecture: registry publishing', () => {
 
     expect(useExhibitionStore.getState().layoutRegistry).toBeNull();
     expect(gltfClearMock()).toHaveBeenCalledWith(MUSEUM_LAYOUT_URL);
+  });
+
+  it('does not re-read the GLB after its cache was cleared while still mounted (StrictMode + parent re-render)', () => {
+    const scene = makeLayoutCFixture();
+    let cacheCleared = false;
+    // Mirrors drei: a read after the cache entry was cleared suspends, and the real loader reloads the GLB.
+    useGLTFMock.mockImplementation(() => {
+      if (cacheCleared) throw new Promise(() => {});
+      return { scene };
+    });
+    gltfClearMock().mockImplementation(() => {
+      cacheCleared = true;
+    });
+
+    try {
+      const { container } = render(
+        React.createElement(
+          React.StrictMode,
+          null,
+          React.createElement(LayoutArchitectureHost)
+        )
+      );
+      // Precondition: StrictMode's simulated unmount ran the cleanup that clears the cache.
+      expect(gltfClearMock()).toHaveBeenCalled();
+
+      // The parent (ExhibitionExperience) re-renders when the registry changes.
+      act(() => {
+        useExhibitionStore.getState().setLayoutRegistry(null);
+      });
+
+      // A suspended update hides the existing subtree (display:none), it does not remove it.
+      const root = container.querySelector<HTMLElement>(
+        'group[name="Museum_Layout_C_Root"]'
+      );
+      expect(root).not.toBeNull();
+      expect(root?.style.display).not.toBe('none');
+    } finally {
+      gltfClearMock().mockReset();
+    }
   });
 });

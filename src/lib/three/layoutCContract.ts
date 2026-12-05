@@ -18,13 +18,29 @@ export const SEAT_NODE_IDS = [
   'Seat_Courtyard_06',
 ] as const;
 
-export type SeatNodeId = (typeof SEAT_NODE_IDS)[number];
+/** Virtual seats derived at runtime from `OBJ_KaryaSelatan_Bench` in the GLB. */
+export const BENCH_SEAT_IDS = ['Seat_Bench_01', 'Seat_Bench_02'] as const;
 
-const SEAT_ID_SET: ReadonlySet<string> = new Set<string>(SEAT_NODE_IDS);
+export type GlbSeatNodeId = (typeof SEAT_NODE_IDS)[number];
+export type BenchSeatNodeId = (typeof BENCH_SEAT_IDS)[number];
+export type SeatNodeId = GlbSeatNodeId | BenchSeatNodeId;
+
+export const ALL_SEAT_NODE_IDS: readonly SeatNodeId[] = [
+  ...SEAT_NODE_IDS,
+  ...BENCH_SEAT_IDS,
+];
+
+const SEAT_ID_SET: ReadonlySet<string> = new Set<string>(ALL_SEAT_NODE_IDS);
 
 export function isSeatNodeId(value: unknown): value is SeatNodeId {
   return typeof value === 'string' && SEAT_ID_SET.has(value);
 }
+
+export const SEAT_FURNITURE_NODE_NAMES = {
+  lounge: 'OBJ_Lounge_Sofa_L',
+  courtyard: 'OBJ_Courtyard_Bench_Ring',
+  bench: 'OBJ_KaryaSelatan_Bench',
+} as const;
 
 const SLOT_COUNT = 32;
 

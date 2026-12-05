@@ -74,4 +74,22 @@ describe('buildLayoutCRegistry', () => {
       6
     );
   });
+
+  it('derives two bench seats when OBJ_KaryaSelatan_Bench is present', () => {
+    const root = makeLayoutCFixture();
+    const bench = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 0.45, 0.48),
+      new THREE.MeshStandardMaterial()
+    );
+    bench.name = 'OBJ_KaryaSelatan_Bench';
+    bench.position.set(18.6, 0, -17.6);
+    bench.quaternion.set(0, -0.301, 0, 0.954).normalize();
+    root.add(bench);
+
+    const registry = expectOk(buildLayoutCRegistry(root));
+    expect(registry.seats.Seat_Bench_01).toBeDefined();
+    expect(registry.seats.Seat_Bench_02).toBeDefined();
+    expect(registry.seats.Seat_Bench_01!.position[1]).toBeCloseTo(0.45, 3);
+    expect(registry.seats.Seat_Bench_02!.position[1]).toBeCloseTo(0.45, 3);
+  });
 });

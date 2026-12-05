@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import {
   DIRECTORY_MAP_MATERIAL_NAME,
   DIRECTORY_TOTEM_NODE_NAME,
+  type GlbSeatNodeId,
   HERO_NODE_NAMES,
   SEAT_NODE_IDS,
-  type SeatNodeId,
   slotNodeName,
 } from '@/lib/three/layoutCContract';
 
@@ -19,7 +19,7 @@ export interface LayoutFixtureOptions {
   dropDirectoryMaterial?: boolean;
 }
 
-const SEAT_YAW: Record<SeatNodeId, number> = {
+const SEAT_YAW: Record<GlbSeatNodeId, number> = {
   Seat_Lounge_01: -Math.PI / 2,
   Seat_Lounge_02: -Math.PI / 2,
   Seat_Lounge_03: -Math.PI / 2,

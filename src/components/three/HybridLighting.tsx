@@ -6,9 +6,10 @@ import { HYBRID_LIGHTING } from '@/lib/three/lightingConfig';
 import { createRoomEnvironmentMap } from '@/lib/three/roomEnvironment';
 
 /**
- * Hybrid lighting: one hemisphere (ambient fill), one directional sun and a
- * PMREM room environment for reflections. No point, spot or ambient lights, so
- * the baked lightmap atlases stay the only shadow source.
+ * Calibrated realistic-hybrid lighting: one warm hemisphere fill, one soft
+ * shadow-casting directional sun, and a PMREM room environment for satin
+ * wood/brass reflections. Keeps zero point, spot, or ambient lights so frame
+ * rates remain smooth while rendering ~45% realistic grounded shadows.
  */
 export function HybridLighting(): React.JSX.Element {
   const { gl, scene } = useThree();
@@ -23,6 +24,8 @@ export function HybridLighting(): React.JSX.Element {
     };
   }, [gl, scene]);
 
+  const { shadow } = HYBRID_LIGHTING;
+
   return (
     <>
       <hemisphereLight
@@ -33,9 +36,20 @@ export function HybridLighting(): React.JSX.Element {
         ]}
       />
       <directionalLight
+        castShadow
         color={HYBRID_LIGHTING.sun.color}
         intensity={HYBRID_LIGHTING.sun.intensity}
         position={HYBRID_LIGHTING.sun.position}
+        shadow-mapSize={[shadow.mapSize, shadow.mapSize]}
+        shadow-camera-left={-shadow.bounds}
+        shadow-camera-right={shadow.bounds}
+        shadow-camera-top={shadow.bounds}
+        shadow-camera-bottom={-shadow.bounds}
+        shadow-camera-near={shadow.near}
+        shadow-camera-far={shadow.far}
+        shadow-bias={shadow.bias}
+        shadow-normalBias={shadow.normalBias}
+        shadow-radius={shadow.radius}
       />
     </>
   );
