@@ -3,6 +3,7 @@
 import React, { useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useExhibitionStore } from '@/stores/exhibitionStore';
+import { CategoryBadge } from './CategoryBadge';
 
 const DynamicInspect3DCanvas = dynamic(
   () => import('@/components/three/Inspect3DCanvas'),
@@ -59,8 +60,11 @@ export function Inspect3DModal(): React.JSX.Element | null {
     >
       <div className="flex h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
         <header className="flex items-center justify-between border-b border-line px-6 py-4">
-          <div>
-            <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-ink">{booth.title}</h2>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-ink">{booth.title}</h2>
+              <CategoryBadge category={booth.category} />
+            </div>
             <p className="text-xs text-ink-soft">
               Seret untuk memutar 360° • Scroll / pinch untuk zoom
             </p>

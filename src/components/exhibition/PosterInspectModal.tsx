@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { useExhibitionStore } from '@/stores/exhibitionStore';
+import { CategoryBadge } from './CategoryBadge';
 
 export function PosterInspectModal(): React.JSX.Element | null {
   const activeModal = useExhibitionStore((s) => s.activeModal);
@@ -50,11 +51,7 @@ export function PosterInspectModal(): React.JSX.Element | null {
 
         <aside className="flex w-full flex-col justify-between gap-4 border-t border-line p-6 md:w-80 md:border-l md:border-t-0">
           <div className="space-y-3 overflow-y-auto">
-            {booth.category && (
-              <span className="inline-block rounded-full border border-ink/15 bg-accent px-2.5 py-0.5 font-mono text-xs font-bold text-ink">
-                {booth.category.name}
-              </span>
-            )}
+            <CategoryBadge category={booth.category} />
             <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-ink">{booth.title}</h2>
             <p className="whitespace-pre-line text-sm leading-relaxed text-ink-soft">
               {booth.description || 'Tidak ada deskripsi tambahan.'}

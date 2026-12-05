@@ -25,7 +25,8 @@ import {
 import { useExhibitionStore } from '@/stores/exhibitionStore';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { useVrStore } from '@/stores/vrStore';
-import type { Booth, InteractionType, SpinAxis } from '@/types/database';
+import { THEME_HEX } from '@/lib/constants/theme';
+import type { BoothWithCategory, InteractionType, SpinAxis } from '@/types/database';
 import { BoothErrorBoundary } from './BoothErrorBoundary';
 
 export const VR_QUICK_CHAT_PRESETS = [
@@ -220,7 +221,7 @@ function computeAnchoredPose(
   };
 }
 
-function VrPosterPanel3D({ booth }: { booth: Booth }): React.JSX.Element {
+function VrPosterPanel3D({ booth }: { booth: BoothWithCategory }): React.JSX.Element {
   const { camera } = useThree();
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
   const anchor = useMemo(
@@ -293,7 +294,7 @@ function VrPosterPanel3D({ booth }: { booth: Booth }): React.JSX.Element {
         <Text
           position={[0.56, 0.48, 0.02]}
           fontSize={0.085}
-          color="#f8fafc"
+          color={THEME_HEX.canvas}
           anchorX="center"
           anchorY="top"
           maxWidth={0.92}
@@ -301,16 +302,28 @@ function VrPosterPanel3D({ booth }: { booth: Booth }): React.JSX.Element {
         >
           {booth.title}
         </Text>
+        {booth.category?.name && (
+          <Text
+            position={[0.56, 0.34, 0.02]}
+            fontSize={0.045}
+            color={THEME_HEX.accent}
+            anchorX="center"
+            anchorY="top"
+            maxWidth={0.9}
+          >
+            {booth.category.name}
+          </Text>
+        )}
         <Text
           position={[0.56, 0.18, 0.02]}
           fontSize={0.052}
-          color="#cbd5e1"
+          color={THEME_HEX.muted}
           anchorX="center"
           anchorY="top"
           maxWidth={0.9}
           textAlign="left"
         >
-          {booth.description ?? 'Tidak ada deskripsi tambahan.'}
+          {booth.description || 'Tidak ada deskripsi tambahan.'}
         </Text>
       </Suspense>
 
@@ -320,8 +333,8 @@ function VrPosterPanel3D({ booth }: { booth: Booth }): React.JSX.Element {
         position={[0.56, -0.52, 0.03]}
         width={0.58}
         height={0.18}
-        color="#0891b2"
-        textColor="#ffffff"
+        color={THEME_HEX.accent}
+        textColor={THEME_HEX.ink}
       />
     </group>
   );
@@ -417,7 +430,7 @@ function VrInspectModelStage({
   );
 }
 
-function VrInspectRpmPanel3D({ booth }: { booth: Booth }): React.JSX.Element {
+function VrInspectRpmPanel3D({ booth }: { booth: BoothWithCategory }): React.JSX.Element {
   const { camera } = useThree();
   const vrInspectRpm = useVrStore((s) => s.vrInspectRpm);
   const vrInspectPlaying = useVrStore((s) => s.vrInspectPlaying);
