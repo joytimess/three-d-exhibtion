@@ -75,7 +75,7 @@ describe('SceneCanvas and SceneLoader contract', () => {
     expect(canvasPropsSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         camera: expect.objectContaining({
-          position: [0, 1.6, 4],
+          position: [0, 1.6, -18],
         }),
       })
     );

@@ -152,10 +152,10 @@ export function SofaInteraction({
           });
         }
 
-        const segmentCount = useExhibitionStore.getState().segmentCount;
+        const walkBounds = useExhibitionStore.getState().walkBounds;
         const walkTarget = resolveWalkClickTarget(
           scratch.hitsBuffer,
-          segmentCount,
+          walkBounds,
           STANDING_EYE_HEIGHT
         );
         if (walkTarget) {

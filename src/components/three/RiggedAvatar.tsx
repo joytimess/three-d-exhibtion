@@ -192,10 +192,17 @@ function RiggedAvatarInner({ playerId }: RiggedAvatarProps): React.JSX.Element |
       </Suspense>
 
       {activeBubble && (
-        <ChatBubble3D
-          text={activeBubble.text}
-          position={[0, 2.35, 0]}
-        />
+        <group position={[0, 2.35, 0]}>
+          <ChatBubble3D
+            senderName={nickname}
+            bubble={activeBubble}
+            onExpired={() =>
+              useMultiplayerStore
+                .getState()
+                .clearExpiredBubble(playerId, activeBubble.id)
+            }
+          />
+        </group>
       )}
     </group>
   );

@@ -234,7 +234,7 @@ describe('Phase 5 Code Review Important Fixes (RED -> GREEN)', () => {
           distance: 2.5,
         },
       ],
-      1
+      null
     );
     expect(walkTarget).toBeNull();
   });
