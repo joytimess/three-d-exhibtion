@@ -21,6 +21,15 @@ export const MUSEUM_LAYOUT_URL =
 
 export const HERO_MODEL_URL = '/models/hero/hero_joseph_plateau.glb' as const;
 
+export const FOOTPRINT_MARKER_URL =
+  '/models/props/footprint_marker.glb' as const;
+
+export const KIOSK_MAP_TEXTURE_URLS = {
+  frameA: '/textures/kiosk/kiosk_map_frame_a.png',
+  frameB: '/textures/kiosk/kiosk_map_frame_b.png',
+  emissive: '/textures/kiosk/kiosk_map_emissive.png',
+} as const;
+
 export const AVATAR_MODEL_URLS = {
   terracotta: '/models/avatars/avatar_01_terracotta.glb',
   sage: '/models/avatars/avatar_02_sage.glb',
