@@ -2,7 +2,9 @@ import React from 'react';
 import * as THREE from 'three';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { THEME_HEX } from '@/lib/constants/theme';
 import {
+  BUBBLE_THEME,
   createBubbleCanvasTexture,
   wrapBubbleLines,
 } from '@/lib/three/bubbleTexture';
@@ -79,6 +81,24 @@ describe('Task 5: 3D Billboard Bubble Chat (CanvasTexture + Auto-Dispose) & 2D C
       expect(fillTextMock).toHaveBeenCalledWith('Alice', expect.any(Number), expect.any(Number));
       expect(fillTextMock).toHaveBeenCalledWith('Halo pameran!', expect.any(Number), expect.any(Number));
       texture.dispose();
+    });
+
+    it('uses Editorial Light Gallery 60-30-10 palette and compacts width for short messages', () => {
+      expect(BUBBLE_THEME.surface).toBe(THEME_HEX.surface);
+      expect(BUBBLE_THEME.headerBg).toBe(THEME_HEX.canvas);
+      expect(BUBBLE_THEME.border).toBe(THEME_HEX.ink);
+      expect(BUBBLE_THEME.accent).toBe(THEME_HEX.accent);
+      expect(BUBBLE_THEME.bodyInk).toBe(THEME_HEX.ink);
+
+      const shortBubble = createBubbleCanvasTexture('Tamu', 'bro');
+      const longBubble = createBubbleCanvasTexture(
+        'Pengunjung',
+        'Karya animasi optik ini keren sekali!'
+      );
+      expect(shortBubble.width).toBeLessThan(longBubble.width);
+      expect(shortBubble.height).toBeLessThan(longBubble.height);
+      shortBubble.texture.dispose();
+      longBubble.texture.dispose();
     });
   });
 

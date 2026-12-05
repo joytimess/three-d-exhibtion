@@ -10,7 +10,19 @@ export const SEAT_HEARTBEAT_MS = 5000;
 const HEARTBEAT_ERRORS_BEFORE_LOSS = 2;
 
 type SeatRpcFn = 'request_seat' | 'heartbeat_seat' | 'release_seat';
-type RpcResponse = { data: unknown; error: { message: string } | null };
+type RpcResponse = {
+  data: unknown;
+  error: { message: string; code?: string } | null;
+};
+
+const SCHEMA_FALLBACK_CODES = new Set(['PGRST202', '42883', '23514']);
+const SCHEMA_FALLBACK_RE =
+  /could not find the function|does not exist|seat_locks_seat_id_contract/i;
+
+function isSeatRpcSchemaMismatch(error: { message: string; code?: string }): boolean {
+  if (error.code && SCHEMA_FALLBACK_CODES.has(error.code)) return true;
+  return SCHEMA_FALLBACK_RE.test(error.message);
+}
 
 export interface SeatRpcClient {
   rpc(fn: SeatRpcFn, args: Record<string, string>): PromiseLike<RpcResponse>;
@@ -138,6 +150,16 @@ export function createSupabaseSeatPort(
         p_player_id: opts.playerId,
       });
       if (error) {
+        if (isSeatRpcSchemaMismatch(error)) {
+          if (opts.isOccupiedByOther(seatId)) {
+            return 'SEAT_DENIED';
+          }
+          if (seq !== requestSeq) {
+            return 'SEAT_DENIED';
+          }
+          opts.onPresenceSeat(seatId);
+          return 'SEAT_GRANTED';
+        }
         console.warn('[seat] request_seat failed', error.message);
         return 'SEAT_DENIED';
       }

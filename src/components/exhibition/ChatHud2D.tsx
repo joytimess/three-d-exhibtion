@@ -20,6 +20,14 @@ const STATUS_LABELS: Record<string, { label: string; dotClass: string }> = {
   disconnected: { label: 'Offline', dotClass: 'bg-ink-soft/40' },
 };
 
+function formatSeatLabel(seatId: string | null | undefined): string {
+  if (!seatId) return 'Kursi Galeri';
+  if (seatId.startsWith('Seat_Lounge_')) return 'Sofa Lounge';
+  if (seatId.startsWith('Seat_Courtyard_')) return 'Bangku Courtyard';
+  if (seatId.startsWith('Seat_Bench_')) return 'Bangku Galeri';
+  return seatId;
+}
+
 export function ChatHud2D({
   onSendChat,
   onStandUp,
@@ -100,14 +108,20 @@ export function ChatHud2D({
     >
       {/* Stand-up button when seated on Seat_XX */}
       {isSitting && (
-        <div className="pointer-events-auto flex w-full items-center justify-between rounded-xl border border-line bg-surface/95 px-3 py-2 shadow-sm backdrop-blur-md">
-          <span className="text-xs font-medium text-ink">
-            Duduk di {localPlayer?.seatId ?? 'Sofa'}
-          </span>
+        <div className="pointer-events-auto flex w-full items-center justify-between rounded-xl border border-ink/20 bg-surface/95 px-3.5 py-2.5 shadow-md backdrop-blur-md">
+          <div className="flex items-center gap-2">
+            <span
+              className="h-2 w-2 shrink-0 rounded-full bg-accent ring-1 ring-ink/30"
+              aria-hidden="true"
+            />
+            <span className="text-xs font-semibold text-ink">
+              Duduk di {formatSeatLabel(localPlayer?.seatId)}
+            </span>
+          </div>
           <button
             type="button"
             onClick={onStandUp}
-            className="min-h-[36px] rounded-lg bg-ink px-3 py-1 text-xs font-semibold text-canvas transition hover:bg-ink-soft"
+            className="min-h-[36px] rounded-lg border border-ink/15 bg-accent px-3.5 py-1 text-xs font-bold text-ink transition hover:bg-accent-hover"
           >
             Berdiri
           </button>
@@ -168,12 +182,20 @@ export function ChatHud2D({
               chatLog.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-lg bg-muted px-2.5 py-1.5 leading-snug text-ink"
+                  className="rounded-xl border border-line bg-canvas px-3 py-2 leading-snug text-ink"
                 >
-                  <span className="font-semibold text-ink">
-                    {item.senderName}:{' '}
-                  </span>
-                  <span className="break-words text-ink-soft">{item.text}</span>
+                  <div className="mb-0.5 flex items-center gap-1.5">
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent ring-1 ring-ink/30"
+                      aria-hidden="true"
+                    />
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-soft">
+                      {item.senderName}
+                    </span>
+                  </div>
+                  <p className="break-words text-xs font-medium text-ink">
+                    {item.text}
+                  </p>
                 </div>
               ))
             )}

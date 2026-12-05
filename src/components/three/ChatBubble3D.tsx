@@ -22,8 +22,10 @@ interface ActiveSpriteResource {
   height: number;
 }
 
-const BUBBLE_WORLD_HEIGHT = 0.68;
-const BUBBLE_MAX_WORLD_WIDTH = 2.6;
+const BUBBLE_PIXELS_PER_METER = 310;
+const BUBBLE_MIN_WORLD_HEIGHT = 0.44;
+const BUBBLE_MAX_WORLD_HEIGHT = 0.86;
+const BUBBLE_MAX_WORLD_WIDTH = 2.1;
 
 export function ChatBubble3D({
   senderName,
@@ -44,7 +46,7 @@ export function ChatBubble3D({
       return;
     }
 
-    const { texture, aspect } = createBubbleCanvasTexture(
+    const { texture, aspect, height: pixelHeight } = createBubbleCanvasTexture(
       senderName,
       bubbleText
     );
@@ -64,16 +66,22 @@ export function ChatBubble3D({
       disposeBubbleResources({ texture, material });
     };
 
-    const width = Math.min(
-      BUBBLE_MAX_WORLD_WIDTH,
-      Math.max(0.9, BUBBLE_WORLD_HEIGHT * aspect)
+    // Preserve exact 1:1 canvas aspect ratio so text never stretches or squishes.
+    let height = Math.min(
+      BUBBLE_MAX_WORLD_HEIGHT,
+      Math.max(BUBBLE_MIN_WORLD_HEIGHT, pixelHeight / BUBBLE_PIXELS_PER_METER)
     );
+    let width = height * aspect;
+    if (width > BUBBLE_MAX_WORLD_WIDTH) {
+      width = BUBBLE_MAX_WORLD_WIDTH;
+      height = width / aspect;
+    }
 
     setResource({
       bubbleId,
       material,
       width,
-      height: BUBBLE_WORLD_HEIGHT,
+      height,
     });
 
     const rawRemaining =

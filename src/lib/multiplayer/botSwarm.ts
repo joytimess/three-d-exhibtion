@@ -2,7 +2,7 @@ import { AVATAR_PRESETS } from '@/lib/multiplayer/avatarPresets';
 import type { AvatarState, PlayerPosePayload } from '@/lib/multiplayer/protocol';
 import type { WalkBounds } from '@/lib/three/layoutC';
 import type { SeatNodeId } from '@/lib/three/layoutCContract';
-import type { SeatAnchorC } from '@/lib/three/layoutCRegistry';
+import type { SeatAnchorC, SeatAnchorMap } from '@/lib/three/layoutCRegistry';
 import { clampFrameDelta } from '@/lib/three/rpm';
 
 /** One local visitor plus 19 bots fills the 20-player room. */
@@ -81,15 +81,16 @@ function pad2(n: number): string {
 export function createBotSwarm(
   count: number,
   bounds: WalkBounds,
-  seats: Readonly<Record<SeatNodeId, SeatAnchorC>>,
+  seats: Readonly<SeatAnchorMap>,
   rng: () => number = Math.random
 ): BotSwarm {
   const total = Math.min(BOT_MAX, Math.max(0, Math.floor(count)));
   // Only seats inside the bounds are offered, so no bot leaves the walk area to sit.
-  const seatPool = (Object.values(seats) as SeatAnchorC[]).filter(
-    (seat) =>
-      seat.id !== RESERVED_SEAT &&
-      isInside(seat.position[0], seat.position[2], bounds)
+  const seatPool = (Object.values(seats) as Array<SeatAnchorC | undefined>).filter(
+    (seat): seat is SeatAnchorC =>
+      Boolean(seat) &&
+      seat!.id !== RESERVED_SEAT &&
+      isInside(seat!.position[0], seat!.position[2], bounds)
   );
   const claimed = new Set<SeatNodeId>();
   const presets = AVATAR_PRESETS;
@@ -132,12 +133,17 @@ export function createBotSwarm(
   function arrive(bot: Bot): void {
     if (bot.seatTarget !== null) {
       const seat = seats[bot.seatTarget];
-      bot.state = 'sitting';
-      bot.seatId = bot.seatTarget;
-      bot.x = seat.position[0];
-      bot.z = seat.position[2];
-      bot.yaw = seat.nodeYaw;
-      bot.timerS = randomInRange(rng, BOT_SIT_MIN_S, BOT_SIT_MAX_S);
+      if (!seat) {
+        bot.state = 'idle';
+        bot.timerS = randomInRange(rng, BOT_IDLE_MIN_S, BOT_IDLE_MAX_S);
+      } else {
+        bot.state = 'sitting';
+        bot.seatId = bot.seatTarget;
+        bot.x = seat.position[0];
+        bot.z = seat.position[2];
+        bot.yaw = seat.nodeYaw;
+        bot.timerS = randomInRange(rng, BOT_SIT_MIN_S, BOT_SIT_MAX_S);
+      }
     } else {
       bot.state = 'idle';
       bot.timerS = randomInRange(rng, BOT_IDLE_MIN_S, BOT_IDLE_MAX_S);

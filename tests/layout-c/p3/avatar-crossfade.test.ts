@@ -97,4 +97,33 @@ describe('Plan-03 Task 5: crossFadeFrom 0.25 s state transitions', () => {
     const idleB = rigB.mixer.existingAction(clips[0]);
     expect(idleB?.getEffectiveWeight()).toBeCloseTo(1, 3);
   });
+
+  it('recovers cleanly after dispose (StrictMode remount) and animates Idle, Walk, and Sitting', () => {
+    const scene = makeRigScene();
+    const idle = new THREE.AnimationClip('Idle', 1, [
+      new THREE.VectorKeyframeTrack('Hips.position', [0, 1], [0, 0.92, 0, 0, 0.94, 0]),
+    ]);
+    const walk = new THREE.AnimationClip('Walk', 1, [
+      new THREE.VectorKeyframeTrack('Hips.position', [0, 1], [0, 0.86, 0, 0, 0.90, 0]),
+    ]);
+    const sitting = new THREE.AnimationClip('Sitting', 1, [
+      new THREE.VectorKeyframeTrack('Hips.position', [0, 1], [0, 0.55, 0, 0, 0.55, 0]),
+    ]);
+    const rig = createAvatarRig(scene, [idle, walk, sitting]);
+    const hips = rig.root.getObjectByName('Hips') as THREE.Bone;
+
+    // Simulate React StrictMode unmount cleanup followed by remount play.
+    rig.dispose();
+    expect(() => rig.play('idle')).not.toThrow();
+    rig.mixer.update(0.5);
+    expect(hips.position.y).toBeCloseTo(0.93, 2);
+
+    expect(() => rig.play('walking')).not.toThrow();
+    rig.mixer.update(0.3);
+    expect(rig.mixer.existingAction(walk)?.getEffectiveWeight()).toBeCloseTo(1, 2);
+
+    expect(() => rig.play('sitting')).not.toThrow();
+    rig.mixer.update(0.3);
+    expect(hips.position.y).toBeCloseTo(0.55, 2);
+  });
 });

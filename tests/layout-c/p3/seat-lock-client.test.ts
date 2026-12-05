@@ -125,6 +125,18 @@ describe('seat lock client (plan-03 Task 3)', () => {
     expect(h.timers.isRunning()).toBe(false);
   });
 
+  it('falls back to presence-backed grant when seat_locks migration or bench constraint is not applied yet', async () => {
+    const h = harness(() => ({
+      data: null,
+      error: {
+        message: 'new row for relation "seat_locks" violates check constraint "seat_locks_seat_id_contract"',
+      },
+    }));
+
+    expect(await h.port.request('Seat_Bench_01')).toBe('SEAT_GRANTED');
+    expect(h.onPresenceSeat).toHaveBeenCalledWith('Seat_Bench_01');
+  });
+
   it('lock lost after a false heartbeat', async () => {
     const h = harness((fn) =>
       fn === 'heartbeat_seat' ? { data: false, error: null } : GRANTED

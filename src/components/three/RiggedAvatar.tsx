@@ -38,23 +38,43 @@ export function createAvatarRig(
   warnKey?: string
 ): AvatarRigHandle {
   const root = SkeletonUtils.clone(scene);
+  root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
+  });
   const mixer = new THREE.AnimationMixer(root);
 
-  const actions = new Map<AvatarClipName, THREE.AnimationAction>();
+  const clipsByName = new Map<AvatarClipName, THREE.AnimationClip>();
   for (const name of ['Idle', 'Walk', 'Sitting'] as const) {
     const clip = clips.find((c) => c.name === name);
     if (clip) {
-      actions.set(name, mixer.clipAction(clip, root));
+      clipsByName.set(name, clip);
     }
   }
 
+  const actions = new Map<AvatarClipName, THREE.AnimationAction>();
   let currentAction: THREE.AnimationAction | null = null;
   let currentClipName: AvatarClipName | null = null;
+  let isDisposed = false;
 
-  const idleAction = actions.get('Idle') ?? null;
-  if (idleAction) {
-    idleAction.reset().play();
-    currentAction = idleAction;
+  function bindActions() {
+    actions.clear();
+    for (const [name, clip] of clipsByName.entries()) {
+      const action = mixer.clipAction(clip, root);
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      actions.set(name, action);
+    }
+    isDisposed = false;
+  }
+
+  bindActions();
+
+  const initialIdle = actions.get('Idle') ?? null;
+  if (initialIdle) {
+    initialIdle.reset().play();
+    currentAction = initialIdle;
     currentClipName = 'Idle';
   } else if (warnKey && !warnedMissingIdleUrls.has(warnKey)) {
     warnedMissingIdleUrls.add(warnKey);
@@ -62,10 +82,20 @@ export function createAvatarRig(
   }
 
   function play(state: AvatarState) {
+    // Recover cleanly after StrictMode simulated unmount->remount, where
+    // dispose() stopped actions and uncached root on the same memoised rig.
+    if (isDisposed) {
+      bindActions();
+    }
+
     const desiredName = clipForState(state);
-    const nextAction = actions.get(desiredName) ?? idleAction;
+    const nextAction = actions.get(desiredName) ?? actions.get('Idle') ?? null;
     if (!nextAction) return;
-    if (nextAction === currentAction && currentClipName === desiredName) {
+    if (
+      nextAction === currentAction &&
+      currentClipName === desiredName &&
+      nextAction.isRunning()
+    ) {
       return;
     }
 
@@ -82,6 +112,10 @@ export function createAvatarRig(
   function dispose() {
     mixer.stopAllAction();
     mixer.uncacheRoot(root);
+    actions.clear();
+    currentAction = null;
+    currentClipName = null;
+    isDisposed = true;
   }
 
   return { root, mixer, play, dispose };
@@ -103,10 +137,15 @@ function RiggedAvatarInner({ playerId }: RiggedAvatarProps): React.JSX.Element |
   );
 
   useEffect(() => {
+    const state =
+      useMultiplayerStore.getState().remotePlayers[playerId]?.pose.state ??
+      'idle';
+    rig.play(state);
+    lastStateRef.current = state;
     return () => {
       rig.dispose();
     };
-  }, [rig]);
+  }, [rig, playerId]);
 
   const currentTransformRef = useRef<AvatarTransform>({
     x: initialPlayer?.pose.x ?? 0,
