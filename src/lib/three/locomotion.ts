@@ -150,3 +150,22 @@ export function updateStuckTracker(
   t.elapsed += dt;
   return t.elapsed >= STUCK_WINDOW_S;
 }
+
+/**
+ * Yaw in radians so a marker whose local forward (toes) is -Z points from
+ * `(fromX, fromZ)` toward `(toX, toZ)` (matching camera forward `(-sin, -cos)`).
+ */
+export function computeFootprintYaw(
+  fromX: number,
+  fromZ: number,
+  toX: number,
+  toZ: number,
+  fallbackYaw: number = 0
+): number {
+  const dx = toX - fromX;
+  const dz = toZ - fromZ;
+  if (Math.hypot(dx, dz) < 1e-3) {
+    return Number.isFinite(fallbackYaw) ? fallbackYaw : 0;
+  }
+  return Math.atan2(-dx, -dz);
+}

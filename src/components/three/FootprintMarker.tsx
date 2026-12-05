@@ -8,7 +8,10 @@ import {
   type LocomotionState,
   isMarkerVisible,
 } from '@/lib/three/locomotionMachine';
-import { useLocomotionStore } from '@/stores/locomotionStore';
+import {
+  type HoverFloorPoint,
+  useLocomotionStore,
+} from '@/stores/locomotionStore';
 
 /**
  * Wrap a clone of the marker asset so it can never block a pick: every mesh
@@ -23,16 +26,47 @@ export function buildFootprintMarkerRoot(source: THREE.Object3D): THREE.Group {
       obj.raycast = () => {};
       obj.userData = { ...obj.userData, raycastIgnore: true };
       obj.renderOrder = 1;
+      obj.castShadow = false;
+      obj.receiveShadow = false;
     }
   });
   root.add(clone);
   return root;
 }
 
-/** Position at the auto-walk target, visible only while walking to it. */
-export function applyFootprintState(root: THREE.Object3D, s: LocomotionState): void {
+export type FootprintMarkerState = LocomotionState & {
+  hoverFloor?: HoverFloorPoint | null;
+};
+
+/**
+ * Position and orient the footprint marker. While auto-walking or approaching a
+ * seat it locks on the click destination; otherwise it previews the hovered
+ * floor point under the desktop mouse cursor, always facing ahead.
+ */
+export function applyFootprintState(
+  root: THREE.Object3D,
+  s: FootprintMarkerState
+): void {
+  if (isMarkerVisible(s) && s.target) {
+    root.position.set(s.target.x, 0, s.target.z);
+    root.rotation.set(0, s.targetYaw ?? 0, 0);
+    root.scale.setScalar(1);
+    root.visible = true;
+    return;
+  }
+
+  const hover = s.hoverFloor;
+  if (hover) {
+    root.position.set(hover.x, 0, hover.z);
+    root.rotation.set(0, hover.yaw, 0);
+    root.scale.setScalar(0.92);
+    root.visible = true;
+    return;
+  }
+
   root.position.set(s.target?.x ?? 0, 0, s.target?.z ?? 0);
-  root.visible = isMarkerVisible(s);
+  root.rotation.set(0, 0, 0);
+  root.visible = false;
 }
 
 /**

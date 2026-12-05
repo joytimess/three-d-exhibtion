@@ -10,12 +10,13 @@ export type LocomotionMode =
 export interface LocomotionState {
   mode: LocomotionMode;
   target: { x: number; z: number } | null;
+  targetYaw?: number | null;
   seatId: SeatNodeId | null;
 }
 
 export type LocomotionEvent =
-  | { type: 'FLOOR_TAP'; x: number; z: number }
-  | { type: 'SEAT_APPROACH'; seatId: SeatNodeId; x: number; z: number }
+  | { type: 'FLOOR_TAP'; x: number; z: number; yaw?: number }
+  | { type: 'SEAT_APPROACH'; seatId: SeatNodeId; x: number; z: number; yaw?: number }
   | { type: 'MANUAL_INPUT' }
   | { type: 'ARRIVED' }
   | { type: 'BLOCKED' }
@@ -27,6 +28,7 @@ export type LocomotionEvent =
 export const INITIAL_LOCOMOTION: LocomotionState = {
   mode: 'FREE',
   target: null,
+  targetYaw: null,
   seatId: null,
 };
 
@@ -52,7 +54,12 @@ export function reduceLocomotion(
 
     case 'FLOOR_TAP':
       if (FREE_LIKE.has(s.mode)) {
-        return { mode: 'AUTO_WALK', target: { x: e.x, z: e.z }, seatId: null };
+        return {
+          mode: 'AUTO_WALK',
+          target: { x: e.x, z: e.z },
+          targetYaw: typeof e.yaw === 'number' && Number.isFinite(e.yaw) ? e.yaw : null,
+          seatId: null,
+        };
       }
       // Tapping the floor while seated stands the visitor up (decision #7).
       if (s.mode === 'SITTING') return FREE_STATE;
@@ -63,6 +70,7 @@ export function reduceLocomotion(
         return {
           mode: 'SEAT_APPROACH',
           target: { x: e.x, z: e.z },
+          targetYaw: typeof e.yaw === 'number' && Number.isFinite(e.yaw) ? e.yaw : null,
           seatId: e.seatId,
         };
       }
@@ -82,7 +90,7 @@ export function reduceLocomotion(
     case 'ARRIVED':
       if (s.mode === 'AUTO_WALK') return FREE_STATE;
       if (s.mode === 'SEAT_APPROACH') {
-        return { mode: 'SEAT_PENDING', target: null, seatId: s.seatId };
+        return { mode: 'SEAT_PENDING', target: null, targetYaw: null, seatId: s.seatId };
       }
       return s;
 
@@ -92,7 +100,7 @@ export function reduceLocomotion(
 
     case 'SEAT_GRANTED':
       if (s.mode === 'SEAT_PENDING' && s.seatId === e.seatId) {
-        return { mode: 'SITTING', target: null, seatId: e.seatId };
+        return { mode: 'SITTING', target: null, targetYaw: null, seatId: e.seatId };
       }
       return s;
 

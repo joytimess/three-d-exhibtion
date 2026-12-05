@@ -241,4 +241,61 @@ describe('NonVrControls locomotion (PRD FR-02)', () => {
     expect(cam().x).toBeCloseTo(0, 5);
     expect(cam().z).toBeCloseTo(0, 5);
   });
+
+  it('respects initialYaw on spawn so the player faces the gallery entrance instead of the back wall', () => {
+    unmount();
+    const view = render(
+      React.createElement(NonVrControls, { enabled: true, initialYaw: Math.PI })
+    );
+    unmount = view.unmount;
+
+    tick(0.05);
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(
+      mockThree.camera.quaternion
+    );
+    expect(forward.x).toBeCloseTo(0, 4);
+    expect(forward.z).toBeCloseTo(1, 4);
+  });
+
+  it('mouse click-to-move still works after pressing and releasing WASD (raycaster isolation)', () => {
+    pressKey('KeyW');
+    tick(0.1);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+    });
+    tick(0.05);
+
+    // Move camera back slightly so the floor ray hits Nav_Floor beyond 0.4 m.
+    cam().set(0, 1.6, 0);
+    mockThree.camera.updateMatrixWorld(true);
+
+    now = 100;
+    pointerDown(400, 570);
+    now = 150;
+    pointerUp(400, 570);
+
+    const state = useLocomotionStore.getState();
+    expect(state.mode).toBe('AUTO_WALK');
+    expect(state.targetYaw).not.toBeNull();
+  });
+
+  it('mouse hover over walkable floor displays a forward-facing hover footprint', () => {
+    act(() => {
+      mockThree.gl.domElement.dispatchEvent(
+        new MouseEvent('pointermove', { clientX: 400, clientY: 570 })
+      );
+    });
+    tick(0.05);
+
+    const hover = useLocomotionStore.getState().hoverFloor;
+    expect(hover).not.toBeNull();
+    // Facing -Z (camera at origin, floor target at negative Z), forward yaw ≈ 0.
+    expect(hover!.z).toBeLessThan(0);
+    expect(hover!.yaw).toBeCloseTo(0, 2);
+
+    act(() => {
+      mockThree.gl.domElement.dispatchEvent(new MouseEvent('pointerleave'));
+    });
+    expect(useLocomotionStore.getState().hoverFloor).toBeNull();
+  });
 });

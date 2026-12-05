@@ -4,6 +4,7 @@ import {
   applyFootprintState,
   buildFootprintMarkerRoot,
 } from '@/components/three/FootprintMarker';
+import { computeFootprintYaw } from '@/lib/three/locomotion';
 import {
   INITIAL_LOCOMOTION,
   type LocomotionState,
@@ -86,5 +87,37 @@ describe('FootprintMarker (plan-02 Task 7)', () => {
     );
 
     expect(raycaster.intersectObject(root, true)).toEqual([]);
+  });
+
+  it('orients the footprint toes along the direction ahead (matching lobby +Z facing)', () => {
+    const root = buildFootprintMarkerRoot(makeFootprintSource());
+    // Visitor at lobby (0, -18) clicking ahead toward courtyard (0, -12) -> +Z -> yaw = PI
+    const yaw = computeFootprintYaw(0, -18, 0, -12);
+    expect(Math.abs(yaw)).toBeCloseTo(Math.PI, 5);
+
+    const s = after(INITIAL_LOCOMOTION, { type: 'FLOOR_TAP', x: 0, z: -12, yaw });
+    applyFootprintState(root, s);
+
+    expect(root.visible).toBe(true);
+    expect(Math.abs(root.rotation.y)).toBeCloseTo(Math.PI, 5);
+    // Local -Z (toes) rotated by root.rotation.y points along +Z (0, 0, +1).
+    const toesDir = new THREE.Vector3(0, 0, -1).applyEuler(root.rotation);
+    expect(toesDir.x).toBeCloseTo(0, 5);
+    expect(toesDir.z).toBeCloseTo(1, 5);
+  });
+
+  it('shows and orients the marker from hoverFloor while FREE and hides when hover clears', () => {
+    const root = buildFootprintMarkerRoot(makeFootprintSource());
+    applyFootprintState(root, {
+      ...INITIAL_LOCOMOTION,
+      hoverFloor: { x: 3, z: -8, yaw: -Math.PI / 2 },
+    });
+
+    expect(root.visible).toBe(true);
+    expect(root.position.toArray()).toEqual([3, 0, -8]);
+    expect(root.rotation.y).toBeCloseTo(-Math.PI / 2, 5);
+
+    applyFootprintState(root, { ...INITIAL_LOCOMOTION, hoverFloor: null });
+    expect(root.visible).toBe(false);
   });
 });

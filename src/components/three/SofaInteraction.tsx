@@ -8,9 +8,11 @@ import {
 } from '@/stores/locomotionStore';
 import { useNoticeStore } from '@/stores/noticeStore';
 import type { SeatNodeId } from '@/lib/three/layoutCContract';
+import { computeFootprintYaw } from '@/lib/three/locomotion';
 import {
   SIT_TRANSITION_S,
   computeSeatApproachPoint,
+  computeSeatPickVolume,
   computeSeatStandPose,
   computeSitCameraPose,
 } from '@/lib/three/seatFlow';
@@ -36,10 +38,6 @@ export interface SofaInteractionProps {
 
 const OCCUPIED_TEXT = 'Kursi sudah ditempati pengunjung lain';
 const DENIED_TEXT = 'Kursi baru saja ditempati pengunjung lain';
-
-const SEAT_PICK_Y_M = 0.45;
-const SEAT_PICK_RADIUS_M = 0.42;
-const SEAT_PICK_HEIGHT_M = 0.9;
 
 /**
  * Seat flow Option A (plan-02 Task 9). A tap on a pick volume approaches the
@@ -84,11 +82,19 @@ export function SofaInteraction({
     }
 
     const approach = computeSeatApproachPoint(seat);
+    // Point the footprint marker toward the seat as the visitor approaches.
+    const approachYaw = computeFootprintYaw(
+      approach.x,
+      approach.z,
+      seat.position[0],
+      seat.position[2]
+    );
     useLocomotionStore.getState().dispatch({
       type: 'SEAT_APPROACH',
       seatId: seat.id,
       x: approach.x,
       z: approach.z,
+      yaw: approachYaw,
     });
     // Teleport mode has no walk to wait for: arrival is immediate, which moves the
     // state to SEAT_PENDING and lets the subscription below request the seat.
@@ -163,29 +169,35 @@ export function SofaInteraction({
     return unsubscribe;
   }, []);
 
-  const seats = registry ? Object.values(registry.seats) : [];
+  const seats = registry
+    ? Object.values(registry.seats).filter((s): s is NonNullable<typeof s> => Boolean(s))
+    : [];
 
   return (
     <group name="Seat_Picks">
-      {seats.map((seat) => (
-        <mesh
-          key={seat.id}
-          name={`SeatPick_${seat.id}`}
-          position={[seat.position[0], SEAT_PICK_Y_M, seat.position[2]]}
-          userData={{ interactable: 'seat', seatId: seat.id, gazeTargetId: seat.id }}
-        >
-          <cylinderGeometry
-            args={[SEAT_PICK_RADIUS_M, SEAT_PICK_RADIUS_M, SEAT_PICK_HEIGHT_M, 12]}
-          />
-          {/* Same invisible-but-raycastable material as makeInvisibleRaycastable (plan-01 Task 3). */}
-          <meshBasicMaterial
-            transparent
-            opacity={0}
-            depthWrite={false}
-            colorWrite={false}
-          />
-        </mesh>
-      ))}
+      {seats.map((seat) => {
+        const vol = computeSeatPickVolume(seat);
+        return (
+          <mesh
+            key={seat.id}
+            name={`SeatPick_${seat.id}`}
+            position={vol.position}
+            rotation={[0, vol.rotationY, 0]}
+            castShadow={false}
+            receiveShadow={false}
+            userData={{ interactable: 'seat', seatId: seat.id, gazeTargetId: seat.id }}
+          >
+            <boxGeometry args={vol.size} />
+            {/* Same invisible-but-raycastable material as makeInvisibleRaycastable (plan-01 Task 3). */}
+            <meshBasicMaterial
+              transparent
+              opacity={0}
+              depthWrite={false}
+              colorWrite={false}
+            />
+          </mesh>
+        );
+      })}
     </group>
   );
 }

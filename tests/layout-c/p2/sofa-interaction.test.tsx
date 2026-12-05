@@ -2,8 +2,8 @@ import React from 'react';
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SofaInteraction } from '@/components/three/SofaInteraction';
-import { SEAT_NODE_IDS, type SeatNodeId } from '@/lib/three/layoutCContract';
-import type { LayoutCRegistry, SeatAnchorC } from '@/lib/three/layoutCRegistry';
+import { SEAT_NODE_IDS, type GlbSeatNodeId, type SeatNodeId } from '@/lib/three/layoutCContract';
+import type { LayoutCRegistry, SeatAnchorC, SeatAnchorMap } from '@/lib/three/layoutCRegistry';
 import {
   type SeatPort,
   type SeatRequestOutcome,
@@ -18,13 +18,13 @@ import { useNoticeStore } from '@/stores/noticeStore';
 // Lounge_01 uses the GLB numbers from plan-02 (yaw -90°). The other nine seats
 // only need distinct positions for these cases.
 const seats = Object.fromEntries(
-  SEAT_NODE_IDS.map((id, i): [SeatNodeId, SeatAnchorC] => [
+  SEAT_NODE_IDS.map((id, i): [GlbSeatNodeId, SeatAnchorC] => [
     id,
     id === 'Seat_Lounge_01'
       ? { id, position: [-18.7, 0.45, -13.9], nodeYaw: -Math.PI / 2 }
       : { id, position: [-10 + i, 0.45, -5], nodeYaw: 0 },
   ])
-) as Record<SeatNodeId, SeatAnchorC>;
+) as SeatAnchorMap;
 
 // Only the seats record is read by SofaInteraction.
 const registry = { seats } as unknown as LayoutCRegistry;
@@ -146,7 +146,7 @@ describe('SofaInteraction seat flow (PRD FR-03, plan-02 Task 9)', () => {
     expect(useLocomotionStore.getState().mode).toBe('SITTING');
     expect(onTransition).toHaveBeenCalledWith(
       expect.objectContaining({
-        position: [-18.7, 1.18, -13.9],
+        position: [-18.48, 1.18, -13.9],
         durationS: 0.35,
       })
     );

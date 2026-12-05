@@ -15,6 +15,7 @@ import {
   type CollisionProbe,
   type StuckTracker,
   createStuckTracker,
+  computeFootprintYaw,
   isTapGesture,
   isTypingTarget,
   keyboardAxes,
@@ -58,6 +59,8 @@ export interface ForcedCameraTarget {
 
 export interface NonVrControlsProps {
   enabled: boolean;
+  /** Initial camera heading (radians, Euler YXZ). Falls back to camera quaternion. */
+  initialYaw?: number;
   forcedTarget?: ForcedCameraTarget | null;
   onPoseChange?: (pose: CameraPose) => void;
   onMovementStateChange?: (isMoving: boolean) => void;
@@ -70,6 +73,11 @@ const JOYSTICK_DEADZONE = 0.05;
 /** Frame displacement above this counts as moving (PRD FR-02). */
 const MOVED_EPSILON_M = 1e-4;
 const BLOCKED_NOTICE = 'Jalur terhalang, coba titik lain';
+const HOVER_RAYCAST_INTERVAL_S = 0.04;
+/** Arriving near a seat's furniture edge triggers sitting cleanly without collider deadlocks. */
+const SEAT_APPROACH_ARRIVAL_M = 1.05;
+const BENCH_APPROACH_ARRIVAL_M = 1.55;
+const SEAT_STUCK_ARRIVAL_M = 1.65;
 
 interface PointerGesture {
   startX: number;
@@ -78,6 +86,14 @@ interface PointerGesture {
   lastX: number;
   lastY: number;
   rotating: boolean;
+}
+
+interface HoverPointerState {
+  clientX: number;
+  clientY: number;
+  inside: boolean;
+  dirty: boolean;
+  elapsed: number;
 }
 
 export function applyNonVrTouchAction(domElement: HTMLElement): () => void {
@@ -122,6 +138,7 @@ function createWallProbe(
 
 export function NonVrControls({
   enabled,
+  initialYaw,
   forcedTarget = null,
   onPoseChange,
   onMovementStateChange,
@@ -131,12 +148,30 @@ export function NonVrControls({
   const activeModal = useExhibitionStore((s) => s.activeModal);
   const cameraReturnPose = useExhibitionStore((s) => s.cameraReturnPose);
 
-  const yawRef = useRef(0);
+  const yawRef = useRef<number | null>(null);
+  if (yawRef.current === null) {
+    if (typeof initialYaw === 'number' && Number.isFinite(initialYaw)) {
+      yawRef.current = initialYaw;
+    } else {
+      const initEuler = new THREE.Euler(0, 0, 0, 'YXZ').setFromQuaternion(
+        camera.quaternion,
+        'YXZ'
+      );
+      yawRef.current = initEuler.y;
+    }
+  }
   const pitchRef = useRef(0);
   const tweenRef = useRef<CameraTween | null>(null);
   const lastForcedTokenRef = useRef<number | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const pointerRef = useRef<PointerGesture | null>(null);
+  const hoverRef = useRef<HoverPointerState>({
+    clientX: 0,
+    clientY: 0,
+    inside: false,
+    dirty: false,
+    elapsed: 0,
+  });
   const stuckRef = useRef<StuckTracker | null>(null);
   const stuckTargetRef = useRef<object | null>(null);
   const wasMovingRef = useRef(false);
@@ -149,16 +184,20 @@ export function NonVrControls({
   const onInspectIntentRef = useRef(onInspectIntent);
   onInspectIntentRef.current = onInspectIntent;
 
+  // Keep wall collision raycaster strictly isolated from pointer raycaster so
+  // short-range wall probes (~0.39 m) can NEVER truncate mouse clicks/hover.
   const scratch = useMemo(() => {
-    const raycaster = new THREE.Raycaster();
+    const wallRaycaster = new THREE.Raycaster();
+    const pointerRaycaster = new THREE.Raycaster();
     const probeOrigin = new THREE.Vector3();
     const probeDir = new THREE.Vector3();
     return {
-      raycaster,
+      wallRaycaster,
+      pointerRaycaster,
       ndc: new THREE.Vector2(),
       euler: new THREE.Euler(0, 0, 0, 'YXZ'),
       prevPos: new THREE.Vector3(),
-      probe: createWallProbe(raycaster, probeOrigin, probeDir),
+      probe: createWallProbe(wallRaycaster, probeOrigin, probeDir),
       hits: [] as IntentHit[],
       pose: {
         position: [0, STANDING_EYE_HEIGHT, 0] as [number, number, number],
@@ -167,6 +206,16 @@ export function NonVrControls({
       } satisfies CameraPose,
     };
   }, []);
+
+  // Ensure the camera faces the initial spawn heading immediately on mount.
+  useEffect(() => {
+    if (typeof initialYaw !== 'number' || !Number.isFinite(initialYaw)) return;
+    if (lastForcedTokenRef.current !== null) return;
+    yawRef.current = initialYaw;
+    pitchRef.current = 0;
+    scratch.euler.set(0, initialYaw, 0, 'YXZ');
+    camera.quaternion.setFromEuler(scratch.euler);
+  }, [initialYaw, camera, scratch]);
 
   // Apply explicit camera transitions (sit/stand). Non-instant moves are timed
   // tweens; instant moves snap and cancel any tween still running.
@@ -189,7 +238,7 @@ export function NonVrControls({
         yawRef.current = forcedTarget.yaw;
         pitchRef.current = 0;
       }
-      scratch.euler.set(pitchRef.current, yawRef.current, 0, 'YXZ');
+      scratch.euler.set(pitchRef.current, yawRef.current ?? 0, 0, 'YXZ');
       camera.quaternion.setFromEuler(scratch.euler);
       const store = useExhibitionStore.getState();
       const nextSeg = getCameraSegmentIndex(
@@ -213,7 +262,7 @@ export function NonVrControls({
         forcedTarget.position[1],
         forcedTarget.position[2]
       ),
-      fromYaw: yawRef.current,
+      fromYaw: yawRef.current ?? 0,
       toYaw,
       elapsed: 0,
       duration: forcedTarget.durationS ?? SIT_TRANSITION_S,
@@ -265,28 +314,69 @@ export function NonVrControls({
     const handleBlur = () => {
       keys.clear();
     };
+    const handleVisibilityChange = () => {
+      if (document.hidden) keys.clear();
+    };
+    const handleContextMenu = () => {
+      keys.clear();
+    };
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('focusin', handleFocusIn);
     window.addEventListener('blur', handleBlur);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('contextmenu', handleContextMenu);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('focusin', handleFocusIn);
       window.removeEventListener('blur', handleBlur);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('contextmenu', handleContextMenu);
       keys.clear();
     };
   }, [enabled]);
 
-  // Pointer: drag turns the view; a short, still press is a tap and resolves
-  // to one intent (PRD FR-02, FR-04).
+  // Pointer: drag turns the view; moving mouse previews a forward-facing
+  // footprint on walkable floor; a short, still press resolves to one intent.
   useEffect(() => {
     const domElement = gl.domElement;
+    const hover = hoverRef.current;
     if (!enabled || !domElement) {
       pointerRef.current = null;
+      hover.inside = false;
+      hover.dirty = false;
+      useLocomotionStore.getState().setHoverFloor(null);
       return;
     }
+
+    const previousCursor = domElement.style.cursor;
+
+    const raycastAtClientPoint = (clientX: number, clientY: number): PointerIntent => {
+      const rect = domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return { kind: 'none' };
+      scratch.ndc.set(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+      scratch.pointerRaycaster.near = 0;
+      scratch.pointerRaycaster.far = Infinity;
+      scratch.pointerRaycaster.setFromCamera(scratch.ndc, camera);
+      const intersections = scratch.pointerRaycaster.intersectObjects(
+        scene.children,
+        true
+      );
+      scratch.hits.length = 0;
+      for (const hit of intersections) {
+        scratch.hits.push({
+          object: hit.object,
+          point: hit.point,
+          distance: hit.distance,
+        });
+      }
+      return resolvePointerIntent(scratch.hits);
+    };
 
     const handlePointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
@@ -300,6 +390,24 @@ export function NonVrControls({
       };
     };
 
+    const handleCanvasPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return;
+      const hover = hoverRef.current;
+      hover.clientX = event.clientX;
+      hover.clientY = event.clientY;
+      hover.inside = true;
+      hover.dirty = true;
+    };
+
+    const handleCanvasPointerLeave = () => {
+      hoverRef.current.inside = false;
+      hoverRef.current.dirty = false;
+      useLocomotionStore.getState().setHoverFloor(null);
+      if (!pointerRef.current?.rotating) {
+        domElement.style.cursor = previousCursor;
+      }
+    };
+
     const handlePointerMove = (event: PointerEvent) => {
       const gesture = pointerRef.current;
       if (!gesture) return;
@@ -311,9 +419,12 @@ export function NonVrControls({
         ) > TAP_MAX_MOVE_PX
       ) {
         gesture.rotating = true;
+        useLocomotionStore.getState().setHoverFloor(null);
+        domElement.style.cursor = 'grabbing';
       }
       if (gesture.rotating) {
-        yawRef.current -= (event.clientX - gesture.lastX) * LOOK_SENSITIVITY;
+        yawRef.current =
+          (yawRef.current ?? 0) - (event.clientX - gesture.lastX) * LOOK_SENSITIVITY;
         pitchRef.current = Math.min(
           MAX_PITCH_RAD,
           Math.max(
@@ -331,6 +442,11 @@ export function NonVrControls({
       pointerRef.current = null;
       if (!gesture) return;
 
+      if (gesture.rotating) {
+        domElement.style.cursor = 'grab';
+        hoverRef.current.dirty = hoverRef.current.inside;
+      }
+
       const durationMs = performance.now() - gesture.startT;
       if (
         !isTapGesture(
@@ -342,31 +458,21 @@ export function NonVrControls({
         return;
       }
 
-      const rect = domElement.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      scratch.ndc.set(
-        ((event.clientX - rect.left) / rect.width) * 2 - 1,
-        -((event.clientY - rect.top) / rect.height) * 2 + 1
-      );
-      scratch.raycaster.setFromCamera(scratch.ndc, camera);
-      const intersections = scratch.raycaster.intersectObjects(
-        scene.children,
-        true
-      );
-      scratch.hits.length = 0;
-      for (const hit of intersections) {
-        scratch.hits.push({
-          object: hit.object,
-          point: hit.point,
-          distance: hit.distance,
-        });
-      }
-
-      const intent = resolvePointerIntent(scratch.hits);
+      const intent = raycastAtClientPoint(event.clientX, event.clientY);
       if (intent.kind === 'floor') {
-        useLocomotionStore
-          .getState()
-          .dispatch({ type: 'FLOOR_TAP', x: intent.x, z: intent.z });
+        const footprintYaw = computeFootprintYaw(
+          camera.position.x,
+          camera.position.z,
+          intent.x,
+          intent.z,
+          yawRef.current ?? 0
+        );
+        useLocomotionStore.getState().dispatch({
+          type: 'FLOOR_TAP',
+          x: intent.x,
+          z: intent.z,
+          yaw: footprintYaw,
+        });
       } else if (intent.kind === 'seat') {
         useLocomotionStore.getState().requestSeatIntent(intent.seatId);
       } else if (intent.kind === 'booth' || intent.kind === 'hero') {
@@ -376,18 +482,27 @@ export function NonVrControls({
 
     const handlePointerCancel = () => {
       pointerRef.current = null;
+      domElement.style.cursor = previousCursor;
     };
 
     const restoreTouchAction = applyNonVrTouchAction(domElement);
 
     domElement.addEventListener('pointerdown', handlePointerDown);
+    domElement.addEventListener('pointermove', handleCanvasPointerMove);
+    domElement.addEventListener('pointerleave', handleCanvasPointerLeave);
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerCancel);
 
     return () => {
       restoreTouchAction();
+      domElement.style.cursor = previousCursor;
+      hover.inside = false;
+      hover.dirty = false;
+      useLocomotionStore.getState().setHoverFloor(null);
       domElement.removeEventListener('pointerdown', handlePointerDown);
+      domElement.removeEventListener('pointermove', handleCanvasPointerMove);
+      domElement.removeEventListener('pointerleave', handleCanvasPointerLeave);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
@@ -412,7 +527,8 @@ export function NonVrControls({
       updateLocomotion(dt);
     }
 
-    scratch.euler.set(pitchRef.current, yawRef.current, 0, 'YXZ');
+    const currentYaw = yawRef.current ?? 0;
+    scratch.euler.set(pitchRef.current, currentYaw, 0, 'YXZ');
     camera.quaternion.setFromEuler(scratch.euler);
 
     const isMoving = cam.distanceTo(scratch.prevPos) > MOVED_EPSILON_M;
@@ -420,6 +536,9 @@ export function NonVrControls({
       wasMovingRef.current = isMoving;
       onMovementStateChangeRef.current?.(isMoving);
     }
+
+    // Update desktop floor hover footprint (throttled ~25 Hz, zero allocations).
+    updateHoverFootprint(dt, isMoving, currentYaw);
 
     const store = useExhibitionStore.getState();
     const nextSeg = getCameraSegmentIndex(cam.z, store.segmentCount);
@@ -433,11 +552,73 @@ export function NonVrControls({
       scratch.pose.position[0] = cam.x;
       scratch.pose.position[1] = cam.y;
       scratch.pose.position[2] = cam.z;
-      scratch.pose.yaw = yawRef.current;
+      scratch.pose.yaw = currentYaw;
       scratch.pose.pitch = pitchRef.current;
       poseCb(scratch.pose);
     }
   });
+
+  function updateHoverFootprint(dt: number, isMoving: boolean, currentYaw: number): void {
+    const hover = hoverRef.current;
+    const domElement = gl.domElement;
+    if (!hover.inside || !domElement || pointerRef.current?.rotating) return;
+
+    hover.elapsed += dt;
+    if (hover.elapsed < HOVER_RAYCAST_INTERVAL_S) return;
+    if (!hover.dirty && !isMoving) return;
+
+    hover.elapsed = 0;
+    hover.dirty = false;
+
+    const rect = domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    scratch.ndc.set(
+      ((hover.clientX - rect.left) / rect.width) * 2 - 1,
+      -((hover.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    scratch.pointerRaycaster.near = 0;
+    scratch.pointerRaycaster.far = Infinity;
+    scratch.pointerRaycaster.setFromCamera(scratch.ndc, camera);
+    const intersections = scratch.pointerRaycaster.intersectObjects(
+      scene.children,
+      true
+    );
+    scratch.hits.length = 0;
+    for (const hit of intersections) {
+      scratch.hits.push({
+        object: hit.object,
+        point: hit.point,
+        distance: hit.distance,
+      });
+    }
+
+    const intent = resolvePointerIntent(scratch.hits);
+    const loc = useLocomotionStore.getState();
+
+    if (intent.kind === 'floor') {
+      domElement.style.cursor = 'pointer';
+      if (loc.mode === 'FREE' || loc.mode === 'SITTING') {
+        const yaw = computeFootprintYaw(
+          camera.position.x,
+          camera.position.z,
+          intent.x,
+          intent.z,
+          currentYaw
+        );
+        loc.setHoverFloor({ x: intent.x, z: intent.z, yaw });
+      } else {
+        loc.setHoverFloor(null);
+      }
+      return;
+    }
+
+    loc.setHoverFloor(null);
+    domElement.style.cursor =
+      intent.kind === 'seat' || intent.kind === 'booth' || intent.kind === 'hero'
+        ? 'pointer'
+        : 'grab';
+  }
 
   /** Move by one step, sliding along walls and clamped to the walk bounds. */
   function applyMove(stepX: number, stepZ: number): void {
@@ -483,7 +664,7 @@ export function NonVrControls({
       if (mode === 'AUTO_WALK' || mode === 'SEAT_APPROACH') {
         loc.dispatch({ type: 'MANUAL_INPUT' });
       }
-      const dir = moveVectorFromAxes(forward, strafe, yawRef.current);
+      const dir = moveVectorFromAxes(forward, strafe, yawRef.current ?? 0);
       const step = WALK_SPEED_MPS * dt;
       applyMove(dir.x * step, dir.z * step);
       return;
@@ -521,6 +702,23 @@ export function NonVrControls({
       return;
     }
 
+    if (mode === 'SEAT_APPROACH') {
+      const registry = useExhibitionStore.getState().layoutRegistry;
+      const seat =
+        registry && loc.seatId ? registry.seats[loc.seatId] : null;
+      const arrivalDist = seat?.id.startsWith('Seat_Bench_')
+        ? BENCH_APPROACH_ARRIVAL_M
+        : SEAT_APPROACH_ARRIVAL_M;
+      if (
+        seat &&
+        horizontalDistance(cam.x, cam.z, seat.position[0], seat.position[2]) <=
+          arrivalDist
+      ) {
+        loc.dispatch({ type: 'ARRIVED' });
+        return;
+      }
+    }
+
     if (!updateStuckTracker(tracker, cam.x, cam.z, dt)) return;
 
     if (mode === 'SEAT_APPROACH') {
@@ -530,7 +728,7 @@ export function NonVrControls({
       if (
         seat &&
         horizontalDistance(cam.x, cam.z, seat.position[0], seat.position[2]) <=
-          SEAT_TRIGGER_DISTANCE_M
+          Math.max(SEAT_TRIGGER_DISTANCE_M, SEAT_STUCK_ARRIVAL_M)
       ) {
         loc.dispatch({ type: 'ARRIVED' });
         return;

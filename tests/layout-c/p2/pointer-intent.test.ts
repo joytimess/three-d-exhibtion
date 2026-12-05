@@ -100,4 +100,45 @@ describe('resolvePointerIntent', () => {
       seatId: 'Seat_Courtyard_04',
     });
   });
+
+  it('peeks past a furniture collider to reach an enclosed seat pick volume', () => {
+    const wall = node('Collider_Wall');
+    const pick = node('SeatPick_Seat_Courtyard_02', {
+      interactable: 'seat',
+      seatId: 'Seat_Courtyard_02',
+    });
+    expect(
+      resolvePointerIntent([
+        { object: wall, point: new THREE.Vector3(0, 0.4, -3.6), distance: 2.0 },
+        { object: pick, point: new THREE.Vector3(0, 0.45, -3.87), distance: 2.35 },
+      ])
+    ).toEqual({ kind: 'seat', seatId: 'Seat_Courtyard_02' });
+  });
+
+  it('visual sofa/bench meshes pass through to seat pick volumes inside them', () => {
+    const sofa = node('OBJ_Lounge_Sofa_L');
+    const pick = node('SeatPick_Seat_Lounge_04', {
+      interactable: 'seat',
+      seatId: 'Seat_Lounge_04',
+    });
+    expect(
+      resolvePointerIntent([hit(sofa, -16.1, 0.5, -17.5), hit(pick, -16.1, 0.45, -17.9)])
+    ).toEqual({ kind: 'seat', seatId: 'Seat_Lounge_04' });
+  });
+
+  it('accepts bench seats and Joseph Plateau bust/nameplate clicks', () => {
+    const benchPick = node('SeatPick_Seat_Bench_01', {
+      interactable: 'seat',
+      seatId: 'Seat_Bench_01',
+    });
+    expect(resolvePointerIntent([hit(benchPick, 18.25, 0.45, -17.84)])).toEqual({
+      kind: 'seat',
+      seatId: 'Seat_Bench_01',
+    });
+
+    const bust = node('Joseph_Plateau_Bust');
+    expect(resolvePointerIntent([hit(bust, 0, 1.8, 14.5)])).toEqual({
+      kind: 'hero',
+    });
+  });
 });
