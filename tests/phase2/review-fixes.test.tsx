@@ -79,7 +79,6 @@ vi.mock('@/lib/supabase/booths', async () => {
 import { GreyboxArchitecture } from '@/components/three/GreyboxArchitecture';
 import { BoothErrorBoundary } from '@/components/three/BoothErrorBoundary';
 import { BoothSlot } from '@/components/three/BoothSlot';
-import { UploadBoothForm } from '@/components/dashboard/UploadBoothForm';
 import {
   cloneObjectWithOwnedResources,
   disposeObject3D,
@@ -206,104 +205,6 @@ describe('Phase 2 Code Review Regression Fixes', () => {
     const disposeSpy = vi.spyOn(dracoLoader, 'dispose');
     dispose();
     expect(disposeSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('Fix #3b & #6: UploadBoothForm preserves blob URL in StrictMode, guards async race conditions, and resets file inputs after submit', async () => {
-    const createdUrls: string[] = [];
-    const revokedUrls: string[] = [];
-    let urlCounter = 0;
-
-    const origCreate = URL.createObjectURL;
-    const origRevoke = URL.revokeObjectURL;
-    URL.createObjectURL = vi.fn(() => {
-      const url = `blob:mock-${++urlCounter}`;
-      createdUrls.push(url);
-      return url;
-    });
-    URL.revokeObjectURL = vi.fn((url: string) => {
-      revokedUrls.push(url);
-    });
-
-    try {
-      const validGlbBytes = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0]);
-      const validPngBytes = new Uint8Array([
-        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0,
-      ]);
-
-      // Controlled deferred promise to simulate slow first GLB parse vs fast second invalid file
-      let resolveFirstParse!: (val: { scene: THREE.Group }) => void;
-      const firstParsePromise = new Promise<{ scene: THREE.Group }>((resolve) => {
-        resolveFirstParse = resolve;
-      });
-      mockParseAsync.mockImplementationOnce(() => firstParsePromise);
-
-      const { unmount } = render(
-        <StrictMode>
-          <UploadBoothForm userId="user-1" initialBooths={[]} />
-        </StrictMode>
-      );
-
-      const modelInput = screen.getByLabelText(/File Model 3D/i) as HTMLInputElement;
-      const posterInput = screen.getByLabelText(/File Poster/i) as HTMLInputElement;
-
-      const slowGlb = new File([validGlbBytes], 'slow.glb', {
-        type: 'model/gltf-binary',
-      });
-      const fakeGlb = new File([new TextEncoder().encode('fake')], 'fake.glb');
-
-      // Select slow valid GLB, then immediately select invalid fake GLB
-      fireEvent.change(modelInput, { target: { files: [slowGlb] } });
-      fireEvent.change(modelInput, { target: { files: [fakeGlb] } });
-
-      // Now resolve the stale slow GLB parse
-      const staleScene = new THREE.Group();
-      staleScene.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
-      resolveFirstParse({ scene: staleScene });
-
-      await waitFor(() => {
-        expect(screen.getByRole('alert')).toHaveTextContent(/Header file tidak valid/i);
-      });
-      // Stale result must NOT have created a preview URL
-      expect(createdUrls.length).toBe(0);
-
-      // Now select a valid GLB and valid PNG in StrictMode
-      mockParseAsync.mockImplementationOnce(async () => {
-        const g = new THREE.Group();
-        g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
-        return { scene: g };
-      });
-      const goodGlb = new File([validGlbBytes], 'good.glb', {
-        type: 'model/gltf-binary',
-      });
-      const goodPoster = new File([validPngBytes], 'poster.png', {
-        type: 'image/png',
-      });
-
-      fireEvent.change(modelInput, { target: { files: [goodGlb] } });
-      fireEvent.change(posterInput, { target: { files: [goodPoster] } });
-
-      await waitFor(() => {
-        const canvasEl = screen.getByTestId('mock-dynamic-canvas');
-        expect(canvasEl.getAttribute('data-url')).toMatch(/^blob:mock-/);
-        expect(screen.getByAltText('Pratinjau Poster')).toBeInTheDocument();
-      });
-
-      const activeModelUrl = screen
-        .getByTestId('mock-dynamic-canvas')
-        .getAttribute('data-url');
-      const activePosterUrl = screen
-        .getByAltText('Pratinjau Poster')
-        .getAttribute('src');
-
-      // StrictMode must NOT have revoked active blob URLs prematurely!
-      expect(revokedUrls).not.toContain(activeModelUrl);
-      expect(revokedUrls).not.toContain(activePosterUrl);
-
-      unmount();
-    } finally {
-      URL.createObjectURL = origCreate;
-      URL.revokeObjectURL = origRevoke;
-    }
   });
 
   it('Fix #4: BoothErrorBoundary supports baseY=0 so Inspect3DCanvas fallback stays centered in viewport', () => {

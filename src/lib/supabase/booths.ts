@@ -155,3 +155,61 @@ export async function uploadBoothAssets(
     posterUrl: posterPublic.publicUrl,
   };
 }
+
+export async function uploadSingleBoothAsset(
+  adminId: string,
+  kind: 'model' | 'poster',
+  file: File,
+  client?: SupabaseClient<Database>
+): Promise<{ path: string; publicUrl: string }> {
+  const supabase = resolveClient(client);
+  const assetId = generateAssetUuid();
+
+  if (kind === 'model') {
+    const path = `models/${adminId}/${assetId}.glb`;
+    const { error } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .upload(path, file, {
+        contentType: 'model/gltf-binary',
+        cacheControl: '31536000',
+        upsert: false,
+      });
+    if (error) {
+      throw new Error(formatStorageError(error.message));
+    }
+    const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path);
+    return { path, publicUrl: data.publicUrl };
+  }
+
+  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const ext = detectPosterExtension(header) ?? 'webp';
+  const mime =
+    ext === 'png' ? 'image/png' : ext === 'jpg' ? 'image/jpeg' : 'image/webp';
+  const path = `posters/${adminId}/${assetId}.${ext}`;
+  const { error } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .upload(path, file, {
+      contentType: mime,
+      cacheControl: '31536000',
+      upsert: false,
+    });
+  if (error) {
+    throw new Error(formatStorageError(error.message));
+  }
+  const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path);
+  return { path, publicUrl: data.publicUrl };
+}
+
+export async function rollbackClientUploads(
+  paths: readonly string[],
+  client?: SupabaseClient<Database>
+): Promise<void> {
+  const valid = paths.filter((p) => p.length > 0);
+  if (valid.length === 0) return;
+  try {
+    const supabase = resolveClient(client);
+    await supabase.storage.from(STORAGE_BUCKET).remove(valid);
+  } catch {
+    // Best-effort client cleanup
+  }
+}
