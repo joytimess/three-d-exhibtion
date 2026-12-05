@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { deleteBooth, patchBoothStatus } from '@/lib/api/boothsHandler';
+import { deleteBooth, updateBooth } from '@/lib/api/boothsHandler';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 interface RouteContext {
@@ -8,18 +8,8 @@ interface RouteContext {
 
 export async function PATCH(req: Request, context: RouteContext) {
   const { id } = await context.params;
-  let body: unknown;
-  try {
-    body = JSON.parse(await req.text());
-  } catch {
-    return NextResponse.json(
-      { error: 'Format permintaan tidak valid.' },
-      { status: 400 }
-    );
-  }
-
   const client = await createServerSupabaseClient();
-  const result = await patchBoothStatus(client, id, body);
+  const result = await updateBooth(client, id, await req.text());
   return NextResponse.json(result.body, { status: result.status });
 }
 
