@@ -35,7 +35,6 @@ import {
 } from '@/lib/multiplayer/protocol';
 import { ExhibitionRealtimeClient } from '@/lib/multiplayer/realtimeClient';
 import type { AvatarState } from '@/lib/multiplayer/protocol';
-import { computeSitPose, computeStandPose } from '@/lib/three/sofa';
 import {
   createLocalSeatPort,
   occupiedSeatIdsFromRemotes,
@@ -75,7 +74,10 @@ import {
   useExhibitionStore,
   type CameraPose,
 } from '@/stores/exhibitionStore';
-import { useLocomotionStore } from '@/stores/locomotionStore';
+import {
+  useLocomotionStore,
+  useResetLocomotionOnModeChange,
+} from '@/stores/locomotionStore';
 import { useNoticeStore } from '@/stores/noticeStore';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { selectBadBoothIds, usePreTourStore } from '@/stores/preTourStore';
@@ -117,8 +119,6 @@ interface OnlineSeat {
 const readSeatRoomId = () => useMultiplayerStore.getState().roomId;
 
 const scratchGazePos = new THREE.Vector3();
-const scratchGazeQuat = new THREE.Quaternion();
-const scratchGazeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 function resolveSessionIdentity(preferredNickname?: string): {
   id: string;
@@ -194,6 +194,7 @@ export function ExhibitionExperience({
   );
   const isTourReady = !usePreTour || preTourStatus === 'ready';
   const vrMode = useVrStore((s) => s.mode);
+  useResetLocomotionOnModeChange(vrMode);
   const vrNickname = useVrStore((s) => s.nickname);
   const fallbackNotice = useVrStore((s) => s.fallbackNotice);
   const setFallbackNotice = useVrStore((s) => s.setFallbackNotice);
@@ -220,7 +221,6 @@ export function ExhibitionExperience({
     useState<ForcedCameraTarget | null>(null);
   const [isDirectoryOpen, setIsDirectoryOpen] = useState(false);
   const forcedTargetTokenRef = useRef(0);
-  const seatedYawRef = useRef(0);
   const appliedDeepLinkRef = useRef<string | null>(null);
 
   const realtimeClientRef = useRef<ExhibitionRealtimeClient | null>(null);
@@ -389,7 +389,6 @@ export function ExhibitionExperience({
       livePoseRef.current.position[2] = LAYOUT_C_SPAWN.position[2];
       livePoseRef.current.yaw = LAYOUT_C_SPAWN.yaw;
       livePoseRef.current.pitch = 0;
-      seatedYawRef.current = LAYOUT_C_SPAWN.yaw;
       useMultiplayerStore.getState().setLocalState('idle', null);
       return;
     }
@@ -548,6 +547,11 @@ export function ExhibitionExperience({
 
   const handleSeatCameraTransition = useCallback(
     (req: CameraTransitionRequest) => {
+      // VR cameras move by teleport; the non-VR forced target is never read there.
+      if (useVrStore.getState().mode === 'vr') {
+        useVrStore.getState().requestVrTeleport(req.position, req.yaw);
+        return;
+      }
       forcedTargetTokenRef.current += 1;
       setForcedCameraTarget({
         position: req.position,
@@ -571,18 +575,11 @@ export function ExhibitionExperience({
     }
   }, [publishLocalPresence]);
 
+  // The camera move to the standing pose comes from SofaInteraction's stand-up
+  // transition (in front of the seat), so this only steps out and closes panels.
   const handleVrStandUp = useCallback(() => {
-    const currentPos = livePoseRef.current.position;
-    const walkBounds = useExhibitionStore.getState().walkBounds;
-    const standPose = computeStandPose(
-      currentPos,
-      seatedYawRef.current,
-      walkBounds
-    );
-
     requestStandUp();
     useVrStore.getState().closeVrPanels();
-    useVrStore.getState().requestVrTeleport(standPose.position);
   }, [requestStandUp]);
 
   const handleSendChat = useCallback((rawText: string): boolean => {
@@ -615,6 +612,15 @@ export function ExhibitionExperience({
     [handleSendChat]
   );
 
+  const snapshotPose = useCallback((): CameraPose => {
+    const p = livePoseRef.current;
+    return {
+      position: [p.position[0], p.position[1], p.position[2]],
+      yaw: p.yaw,
+      pitch: p.pitch,
+    };
+  }, []);
+
   const handleVrGazeTrigger = useCallback(
     (targetId: string, object: THREE.Object3D) => {
       const action = parseVrGazeTarget(targetId);
@@ -641,27 +647,22 @@ export function ExhibitionExperience({
           if (!isSeatNodeId(action.id)) {
             return;
           }
-          const seatId = action.id;
-          object.getWorldPosition(scratchGazePos);
-          object.getWorldQuaternion(scratchGazeQuat);
-          scratchGazeEuler.setFromQuaternion(scratchGazeQuat, 'YXZ');
-          const sitPose = computeSitPose(
-            [scratchGazePos.x, scratchGazePos.y, scratchGazePos.z],
-            scratchGazeEuler.y
-          );
-          seatedYawRef.current = sitPose.yaw;
-          const client = realtimeClientRef.current;
-          if (client) {
-            client.updatePresenceState('sitting', seatId);
-          } else {
-            useMultiplayerStore.getState().setLocalState('sitting', seatId);
-          }
+          // Same seat flow as non-VR: the seat port grants or denies, and sitting
+          // (presence and camera) happens only on a GRANTED outcome.
           vrStore.closeVrPanels();
-          vrStore.requestVrTeleport(sitPose.position, sitPose.yaw);
+          useLocomotionStore.getState().requestSeatIntent(action.id);
           return;
         }
         case 'stand': {
           handleVrStandUp();
+          return;
+        }
+        case 'hero': {
+          routeInspectIntent(
+            { kind: 'hero' },
+            snapshotPose(),
+            useExhibitionStore.getState()
+          );
           return;
         }
         case 'poster': {
@@ -716,17 +717,8 @@ export function ExhibitionExperience({
         }
       }
     },
-    [requestStandUp, handleVrQuickChat, handleVrStandUp]
+    [requestStandUp, handleVrQuickChat, handleVrStandUp, snapshotPose]
   );
-
-  const snapshotPose = useCallback((): CameraPose => {
-    const p = livePoseRef.current;
-    return {
-      position: [p.position[0], p.position[1], p.position[2]],
-      yaw: p.yaw,
-      pitch: p.pitch,
-    };
-  }, []);
 
   const handleTeleportToBooth = useCallback(
     (booth: BoothWithCategory) => {
@@ -869,6 +861,7 @@ export function ExhibitionExperience({
         <SofaInteraction
           seatPort={seatPort}
           onCameraTransition={handleSeatCameraTransition}
+          approachMode={isVrMode ? 'teleport' : 'walk'}
         />
         <NonVrControls
           enabled={isTourReady && !isVrMode && activeModal === 'none'}

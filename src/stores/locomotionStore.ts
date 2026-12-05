@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import {
   INITIAL_LOCOMOTION,
@@ -6,6 +7,7 @@ import {
   reduceLocomotion,
 } from '@/lib/three/locomotionMachine';
 import type { SeatNodeId } from '@/lib/three/layoutCContract';
+import type { ExperienceMode } from '@/stores/vrStore';
 
 export interface LocomotionStore extends LocomotionState {
   /** Joystick vector in [-1, 1]; y positive = forward. */
@@ -60,3 +62,17 @@ export const useLocomotionStore = create<LocomotionStore>((set, get) => ({
     });
   },
 }));
+
+/**
+ * Drops locomotion back to FREE whenever the experience mode changes (non-VR ↔ VR),
+ * so an in-flight walk or seat approach cannot carry over into the other mode.
+ * Seat release on a leaving SITTING state is handled by SofaInteraction's subscription.
+ */
+export function useResetLocomotionOnModeChange(mode: ExperienceMode): void {
+  const previousMode = useRef(mode);
+  useEffect(() => {
+    if (previousMode.current === mode) return;
+    previousMode.current = mode;
+    useLocomotionStore.getState().reset();
+  }, [mode]);
+}

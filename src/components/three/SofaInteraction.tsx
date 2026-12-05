@@ -26,6 +26,12 @@ export interface CameraTransitionRequest {
 export interface SofaInteractionProps {
   seatPort: SeatPort;
   onCameraTransition: (req: CameraTransitionRequest) => void;
+  /**
+   * 'walk' (default, non-VR): the visitor walks to the approach point, and arrival
+   * requests the seat. 'teleport' (VR gaze): arrival is immediate, so the request
+   * starts from the intent alone.
+   */
+  approachMode?: 'walk' | 'teleport';
 }
 
 const OCCUPIED_TEXT = 'Kursi sudah ditempati pengunjung lain';
@@ -44,6 +50,7 @@ const SEAT_PICK_HEIGHT_M = 0.9;
 export function SofaInteraction({
   seatPort,
   onCameraTransition,
+  approachMode = 'walk',
 }: SofaInteractionProps) {
   const registry = useExhibitionStore((s) => s.layoutRegistry);
   const seatIntent = useLocomotionStore((s) => s.seatIntent);
@@ -52,6 +59,8 @@ export function SofaInteraction({
   portRef.current = seatPort;
   const transitionRef = useRef(onCameraTransition);
   transitionRef.current = onCameraTransition;
+  const approachRef = useRef(approachMode);
+  approachRef.current = approachMode;
   const requestTokenRef = useRef(0);
 
   // A tap on a seat: refuse if occupied, otherwise stand up from any other seat and approach.
@@ -81,6 +90,11 @@ export function SofaInteraction({
       x: approach.x,
       z: approach.z,
     });
+    // Teleport mode has no walk to wait for: arrival is immediate, which moves the
+    // state to SEAT_PENDING and lets the subscription below request the seat.
+    if (approachRef.current === 'teleport') {
+      useLocomotionStore.getState().dispatch({ type: 'ARRIVED' });
+    }
   }, [seatIntent]);
 
   // Mode transitions drive the port: request on arrival; release and stand on leaving a seat.

@@ -183,10 +183,15 @@ function classifySingleHitInto(
     cursor = cursor.parent;
   }
 
-  // 4. Corridor Waypoint_XX, Slot_Poster_XX, Slot_Model_XX
+  // 4. Corridor Waypoint_XX, Slot_Poster_XX, Slot_Model_XX, and the tagged hero collider
   cursor = obj;
   while (cursor) {
     const name = cursor.name;
+    if (cursor.userData?.interactable === 'hero') {
+      out.targetId = name;
+      out.object = cursor;
+      return true;
+    }
     if (name.startsWith(BLENDER_NODE_NAMES.waypointPrefix)) {
       out.targetId = name;
       out.object = cursor;

@@ -26,6 +26,7 @@ import { useExhibitionStore } from '@/stores/exhibitionStore';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { useVrStore } from '@/stores/vrStore';
 import { THEME_HEX } from '@/lib/constants/theme';
+import { HERO_NODE_NAMES } from '@/lib/three/layoutCContract';
 import type { BoothWithCategory, InteractionType, SpinAxis } from '@/types/database';
 import { BoothErrorBoundary } from './BoothErrorBoundary';
 
@@ -40,6 +41,7 @@ export type VrGazeAction =
   | { type: 'waypoint'; id: string }
   | { type: 'seat'; id: string }
   | { type: 'stand' }
+  | { type: 'hero' }
   | { type: 'poster'; boothId: string }
   | { type: 'model'; boothId: string }
   | { type: 'rpm_delta'; delta: number }
@@ -80,6 +82,10 @@ export function parseVrGazeTarget(targetId: string): VrGazeAction | null {
 
   if (trimmed === 'VrBtn_Stand') {
     return { type: 'stand' };
+  }
+
+  if (trimmed === HERO_NODE_NAMES.collider) {
+    return { type: 'hero' };
   }
 
   if (trimmed === 'VrBtn_RpmPlus') {
