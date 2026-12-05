@@ -14,6 +14,13 @@ import {
 import { mapBoothsToSlots } from '@/lib/exhibition/slotMapping';
 import { routeInspectIntent } from '@/lib/exhibition/heroExhibit';
 import {
+  HERO_WORLD_POSITION,
+  TOO_FAR_NOTICE,
+  findFacingProximityTarget,
+  isInspectIntentInRange,
+  type ProximityTarget,
+} from '@/lib/exhibition/proximity';
+import {
   buildPreTourManifest,
   buildWorkPreTourItems,
 } from '@/lib/loading/preTour';
@@ -99,6 +106,7 @@ import { NoticeToast } from './NoticeToast';
 import { BotSwarmDriver } from './BotSwarmDriver';
 import { PosterInspectModal } from './PosterInspectModal';
 import { PreTourLoader } from './PreTourLoader';
+import { ProximityInteractCard } from './ProximityInteractCard';
 import { ReadinessPill } from './ReadinessPill';
 import { VirtualJoystick } from './VirtualJoystick';
 import { SeatUnloadGuard } from './SeatUnloadGuard';
@@ -226,8 +234,12 @@ export function ExhibitionExperience({
   const realtimeClientRef = useRef<ExhibitionRealtimeClient | null>(null);
 
   const livePoseRef = useRef<CameraPose>({
-    position: [0, STANDING_EYE_HEIGHT, 4],
-    yaw: 0,
+    position: [
+      LAYOUT_C_SPAWN.position[0],
+      LAYOUT_C_SPAWN.position[1],
+      LAYOUT_C_SPAWN.position[2],
+    ],
+    yaw: LAYOUT_C_SPAWN.yaw,
     pitch: 0,
   });
 
@@ -236,10 +248,10 @@ export function ExhibitionExperience({
     id: '',
     nickname: 'Tamu',
     avatarPreset: DEFAULT_AVATAR_PRESET_ID,
-    x: 0,
-    y: STANDING_EYE_HEIGHT,
-    z: 4,
-    yaw: 0,
+    x: LAYOUT_C_SPAWN.position[0],
+    y: LAYOUT_C_SPAWN.position[1],
+    z: LAYOUT_C_SPAWN.position[2],
+    yaw: LAYOUT_C_SPAWN.yaw,
     state: 'idle',
     seatId: null,
     sentAt: 0,
@@ -758,13 +770,6 @@ export function ExhibitionExperience({
   );
 
   // NonVrControls is disabled in VR and while a modal is open, so only 2D taps reach this.
-  const handleInspectIntent = useCallback(
-    (intent: InspectIntent) => {
-      routeInspectIntent(intent, snapshotPose(), useExhibitionStore.getState());
-    },
-    [snapshotPose]
-  );
-
   const anchorBySlot = useMemo(() => {
     const map = new Map<number, (typeof slotAnchors)[number]>();
     for (const anchor of slotAnchors) {
@@ -774,6 +779,86 @@ export function ExhibitionExperience({
   }, [slotAnchors]);
 
   const [boothZones, setBoothZones] = useState<Record<string, DistanceLoadZone>>({});
+  const [proximityTarget, setProximityTarget] = useState<ProximityTarget>(null);
+  const [heroCardDismissed, setHeroCardDismissed] = useState(false);
+
+  const heroWorldPos = useMemo((): readonly [number, number, number] => {
+    const heroSlot = layoutRegistry?.hero.slot;
+    if (!heroSlot) return HERO_WORLD_POSITION;
+    const p = new THREE.Vector3();
+    heroSlot.getWorldPosition(p);
+    return [p.x, p.y, p.z];
+  }, [layoutRegistry]);
+
+  // Details open only when the visitor stands near the work; far taps get a hint.
+  const handleInspectIntent = useCallback(
+    (intent: InspectIntent) => {
+      const pose = snapshotPose();
+      if (
+        !isInspectIntentInRange(
+          intent,
+          pose.position,
+          slotMapping.slots,
+          anchorBySlot,
+          heroWorldPos
+        )
+      ) {
+        useNoticeStore.getState().showNotice(TOO_FAR_NOTICE);
+        return;
+      }
+      routeInspectIntent(intent, pose, useExhibitionStore.getState());
+    },
+    [snapshotPose, slotMapping, anchorBySlot, heroWorldPos]
+  );
+
+  useEffect(() => {
+    if (!isInGallery || !isTourReady || vrMode === 'vr') {
+      setProximityTarget(null);
+      return;
+    }
+
+    const evaluateProximity = () => {
+      const next = findFacingProximityTarget(
+        livePoseRef.current,
+        slotMapping.slots,
+        anchorBySlot,
+        heroWorldPos
+      );
+      setProximityTarget((prev) => {
+        const prevKey =
+          prev === null ? 'none' : prev.kind === 'hero' ? 'hero' : `booth:${prev.booth.id}`;
+        const nextKey =
+          next === null ? 'none' : next.kind === 'hero' ? 'hero' : `booth:${next.booth.id}`;
+        if (prevKey === nextKey) return prev;
+        return next;
+      });
+      if (next?.kind !== 'hero') {
+        setHeroCardDismissed(false);
+      }
+    };
+
+    evaluateProximity();
+    const intervalId = setInterval(evaluateProximity, 200);
+    return () => clearInterval(intervalId);
+  }, [isInGallery, isTourReady, vrMode, slotMapping, anchorBySlot, heroWorldPos]);
+
+  const handleOpenProximityPoster = useCallback(
+    (boothId: string) => {
+      useExhibitionStore.getState().openPoster(boothId, snapshotPose());
+    },
+    [snapshotPose]
+  );
+
+  const handleOpenProximity3D = useCallback(
+    (boothId: string) => {
+      useExhibitionStore.getState().openInspect3D(boothId, snapshotPose());
+    },
+    [snapshotPose]
+  );
+
+  const handleOpenProximityHero = useCallback(() => {
+    useExhibitionStore.getState().openHeroInspect(snapshotPose());
+  }, [snapshotPose]);
 
   useEffect(() => {
     if (!isInGallery) return;
@@ -865,6 +950,7 @@ export function ExhibitionExperience({
         />
         <NonVrControls
           enabled={isTourReady && !isVrMode && activeModal === 'none'}
+          initialYaw={LAYOUT_C_SPAWN.yaw}
           forcedTarget={forcedCameraTarget}
           onPoseChange={handlePoseChange}
           onMovementStateChange={handleMovementStateChange}
@@ -947,6 +1033,17 @@ export function ExhibitionExperience({
 
           {isTourReady && !isVrMode && activeModal === 'none' && (
             <VirtualJoystick />
+          )}
+
+          {activeModal === 'none' && !isDirectoryOpen && (
+            <ProximityInteractCard
+              target={proximityTarget}
+              heroDismissed={heroCardDismissed}
+              onDismissHero={() => setHeroCardDismissed(true)}
+              onInspectPoster={handleOpenProximityPoster}
+              onInspect3D={handleOpenProximity3D}
+              onInspectHero={handleOpenProximityHero}
+            />
           )}
 
           {activeModal === 'none' && (

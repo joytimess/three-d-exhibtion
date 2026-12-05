@@ -59,6 +59,12 @@ function ActiveBoothModel({
       disposeObject3D(instance);
       throw error;
     }
+    instance.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
     setFitted(instance);
 
     return () => {
@@ -74,6 +80,22 @@ function ActiveBoothModel({
   return (
     <group {...groupProps}>
       <primitive object={fitted} />
+      {/* Invisible pedestal-top pick volume so slender 3D devices are effortless to click. */}
+      <mesh
+        name={`${groupProps.name}_Pick`}
+        position={[0, 0.44, 0]}
+        castShadow={false}
+        receiveShadow={false}
+        userData={groupProps.userData}
+      >
+        <boxGeometry args={[0.72, 0.88, 0.72]} />
+        <meshBasicMaterial
+          transparent
+          opacity={0}
+          depthWrite={false}
+          colorWrite={false}
+        />
+      </mesh>
     </group>
   );
 }
@@ -89,8 +111,20 @@ interface SlotPosterProps {
 /**
  * Loads the poster and puts it on this slot's mesh. Renders nothing. On failure
  * the mesh keeps its canvas material, and the warning is logged once per URL.
+ * The poster mesh is tagged interactable immediately so clicks work even before
+ * the image finishes streaming.
  */
 function SlotPoster({ mesh, url, boothId }: SlotPosterProps): null {
+  useEffect(() => {
+    mesh.userData = { ...mesh.userData, interactable: 'poster', boothId };
+    return () => {
+      if (mesh.userData?.boothId === boothId) {
+        delete mesh.userData.interactable;
+        delete mesh.userData.boothId;
+      }
+    };
+  }, [mesh, boothId]);
+
   useEffect(() => {
     if (!url || typeof window === 'undefined') {
       return;

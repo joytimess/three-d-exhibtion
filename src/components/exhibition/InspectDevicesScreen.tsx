@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   AVATAR_PRESETS,
@@ -16,6 +17,12 @@ import { ReadinessPill } from './ReadinessPill';
 import { enterExperience } from '@/lib/vr/enterExperience';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { useVrStore } from '@/stores/vrStore';
+
+// R3F canvases must never render on the server.
+const AvatarPreview3D = dynamic(
+  () => import('@/components/exhibition/AvatarPreview3D'),
+  { ssr: false }
+);
 
 export interface InspectDevicesScreenProps {
   initialNickname?: string;
@@ -90,7 +97,7 @@ export function InspectDevicesScreen({
       aria-label="Inspect Devices"
       className="flex min-h-screen w-full items-center justify-center bg-canvas px-4 py-8 text-ink"
     >
-      <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-xl sm:p-6">
+      <div className="w-full max-w-2xl rounded-2xl border border-line bg-surface p-5 shadow-xl sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="font-display text-3xl font-bold uppercase leading-none tracking-tight text-ink">
@@ -162,7 +169,7 @@ export function InspectDevicesScreen({
           />
         </div>
 
-        {/* Avatar chips */}
+        {/* Avatar cards: live 3D idle preview of each preset */}
         <div className="mt-4">
           <p className="block font-mono text-xs font-bold uppercase tracking-wider text-ink">
             Pilih Preset Avatar
@@ -170,7 +177,7 @@ export function InspectDevicesScreen({
           <div
             role="group"
             aria-label="Pilih Preset Avatar"
-            className="mt-2 flex flex-wrap gap-2"
+            className="mt-2 grid w-full grid-cols-1 gap-3 sm:grid-cols-3"
           >
             {AVATAR_PRESETS.map((preset) => {
               const isSelected = selectedPreset === preset.id;
@@ -180,18 +187,30 @@ export function InspectDevicesScreen({
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setSelectedPreset(preset.id)}
-                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`group flex flex-row items-center gap-3 overflow-hidden rounded-xl border-[1.5px] p-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:flex-col sm:items-stretch sm:gap-2 ${
                     isSelected
-                      ? 'border-ink bg-accent text-ink'
-                      : 'border-line bg-canvas text-ink-soft hover:border-ink'
+                      ? 'border-ink bg-accent/40'
+                      : 'border-line bg-canvas hover:border-ink'
                   }`}
                 >
-                  <span
-                    aria-hidden="true"
-                    className="h-4 w-4 rounded-full border border-ink/25"
-                    style={{ backgroundColor: preset.swatch }}
-                  />
-                  {preset.label}
+                  <div className="relative h-32 w-28 shrink-0 overflow-hidden rounded-lg bg-surface sm:h-52 sm:w-full">
+                    <AvatarPreview3D modelUrl={preset.modelUrl} className="h-full w-full" />
+                  </div>
+                  <span className="flex flex-1 items-center justify-between gap-2 sm:px-1 sm:pb-1">
+                    <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <span
+                        aria-hidden="true"
+                        className="h-4 w-4 rounded-full border border-ink/25"
+                        style={{ backgroundColor: preset.swatch }}
+                      />
+                      {preset.label}
+                    </span>
+                    {isSelected && (
+                      <span className="rounded bg-accent px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink">
+                        DIPILIH
+                      </span>
+                    )}
+                  </span>
                 </button>
               );
             })}
