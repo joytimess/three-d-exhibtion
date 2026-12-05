@@ -52,7 +52,7 @@ export function PosterInspectModal(): React.JSX.Element | null {
           <div className="space-y-3 overflow-y-auto">
             {booth.category && (
               <span className="inline-block rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-xs font-medium text-cyan-300">
-                {booth.category}
+                {booth.category.name}
               </span>
             )}
             <h2 className="text-xl font-bold text-white">{booth.title}</h2>

@@ -1,7 +1,39 @@
-export type UserRole = 'exhibitor' | 'admin';
+export type UserRole = 'admin';
 export type InteractionType = 'static' | 'axis_spin' | 'animation_clip';
 export type SpinAxis = 'x' | 'y' | 'z';
-export type BoothStatus = 'pending_review' | 'approved' | 'rejected' | 'archived';
+export type BoothStatus = 'draft' | 'published';
+
+export type CategorySlug =
+  | 'thaumatrope'
+  | 'zoetrope'
+  | 'flipbook-kineograph'
+  | 'praxinoscope'
+  | 'zoopraxiscope'
+  | 'phenakistoscope';
+
+export type Category = {
+  id: string;
+  slug: CategorySlug;
+  name: string;
+  sort_order: number;
+  created_at: string;
+};
+
+export type CategoryInsert = {
+  id?: string;
+  slug: CategorySlug;
+  name: string;
+  sort_order: number;
+  created_at?: string;
+};
+
+export type CategoryUpdate = {
+  slug?: CategorySlug;
+  name?: string;
+  sort_order?: number;
+};
+
+export type CategoryRef = Pick<Category, 'id' | 'slug' | 'name'>;
 
 export type Profile = {
   id: string;
@@ -13,7 +45,7 @@ export type Profile = {
 export type ProfileInsert = {
   id: string;
   display_name: string;
-  role?: UserRole;
+  role: UserRole;
   created_at?: string;
 };
 
@@ -24,10 +56,10 @@ export type ProfileUpdate = {
 
 export type Booth = {
   id: string;
-  owner_id: string;
+  owner_id: string | null;
   title: string;
-  description: string | null;
-  category: string | null;
+  description: string;
+  category_id: string;
   model_url: string;
   poster_url: string;
   interaction_type: InteractionType;
@@ -35,18 +67,21 @@ export type Booth = {
   default_rpm: number;
   max_rpm: number;
   status: BoothStatus;
-  rejection_reason: string | null;
-  slot_index: number | null;
+  slot_index: number;
   created_at: string;
   updated_at: string;
 };
 
+export type BoothWithCategory = Booth & {
+  category: CategoryRef | null;
+};
+
 export type BoothInsert = {
   id?: string;
-  owner_id: string;
+  owner_id?: string | null;
   title: string;
-  description?: string | null;
-  category?: string | null;
+  description: string;
+  category_id: string;
   model_url: string;
   poster_url: string;
   interaction_type?: InteractionType;
@@ -54,14 +89,14 @@ export type BoothInsert = {
   default_rpm?: number;
   max_rpm?: number;
   status?: BoothStatus;
-  rejection_reason?: string | null;
-  slot_index?: number | null;
+  slot_index: number;
 };
 
 export type BoothUpdate = {
+  owner_id?: string | null;
   title?: string;
-  description?: string | null;
-  category?: string | null;
+  description?: string;
+  category_id?: string;
   model_url?: string;
   poster_url?: string;
   interaction_type?: InteractionType;
@@ -69,8 +104,7 @@ export type BoothUpdate = {
   default_rpm?: number;
   max_rpm?: number;
   status?: BoothStatus;
-  rejection_reason?: string | null;
-  slot_index?: number | null;
+  slot_index?: number;
 };
 
 export type Database = {
@@ -80,6 +114,12 @@ export type Database = {
         Row: Profile;
         Insert: ProfileInsert;
         Update: ProfileUpdate;
+        Relationships: [];
+      };
+      categories: {
+        Row: Category;
+        Insert: CategoryInsert;
+        Update: CategoryUpdate;
         Relationships: [];
       };
       booths: {
@@ -94,6 +134,13 @@ export type Database = {
             referencedRelation: 'profiles';
             referencedColumns: ['id'];
           },
+          {
+            foreignKeyName: 'booths_category_id_fkey';
+            columns: ['category_id'];
+            isOneToOne: false;
+            referencedRelation: 'categories';
+            referencedColumns: ['id'];
+          },
         ];
       };
     };
@@ -104,20 +151,6 @@ export type Database = {
       is_admin: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
-      };
-      approve_booth: {
-        Args: {
-          p_booth_id: string;
-          p_requested_slot?: number | null;
-        };
-        Returns: number;
-      };
-      reject_booth: {
-        Args: {
-          p_booth_id: string;
-          p_reason: string;
-        };
-        Returns: undefined;
       };
     };
     Enums: {

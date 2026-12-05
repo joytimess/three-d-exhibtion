@@ -46,10 +46,9 @@ vi.mock('next/dynamic', () => ({
   },
 }));
 
-const { mockParseAsync, mockUploadAssets, mockSubmitBooth } = vi.hoisted(() => ({
+const { mockParseAsync, mockUploadAssets } = vi.hoisted(() => ({
   mockParseAsync: vi.fn(),
   mockUploadAssets: vi.fn(),
-  mockSubmitBooth: vi.fn(),
 }));
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => {
@@ -74,7 +73,6 @@ vi.mock('@/lib/supabase/booths', async () => {
   return {
     ...actual,
     uploadBoothAssets: (...args: unknown[]) => mockUploadAssets(...args),
-    submitBooth: (...args: unknown[]) => mockSubmitBooth(...args),
   };
 });
 
@@ -89,22 +87,22 @@ import {
 import { createConfiguredGltfLoader } from '@/lib/three/gltfLoader';
 import { computeInspectPivotLayout } from '@/components/three/Inspect3DCanvas';
 import { applyNonVrTouchAction } from '@/components/three/NonVrControls';
-import type { Booth } from '@/types/database';
+import type { BoothWithCategory } from '@/types/database';
 
-const SAMPLE_BOOTH: Booth = {
+const SAMPLE_BOOTH: BoothWithCategory = {
   id: 'booth-review-1',
   owner_id: 'owner-1',
   title: 'Phenakistoscope',
   description: 'Optical disc',
-  category: 'Optical',
+  category_id: 'cat-6',
+  category: { id: 'cat-6', slug: 'phenakistoscope', name: 'Phenakistoscope' },
   model_url: 'https://example.com/disc.glb',
   poster_url: 'https://example.com/disc.webp',
   interaction_type: 'axis_spin',
   spin_axis: 'z',
   default_rpm: 30,
   max_rpm: 120,
-  status: 'approved',
-  rejection_reason: null,
+  status: 'published',
   slot_index: 0,
   created_at: '2026-12-04T00:00:00Z',
   updated_at: '2026-12-04T00:00:00Z',
@@ -115,7 +113,6 @@ describe('Phase 2 Code Review Regression Fixes', () => {
     mockTextSuspends.value = false;
     mockParseAsync.mockReset();
     mockUploadAssets.mockReset();
-    mockSubmitBooth.mockReset();
   });
 
   it('Fix #1: GreyboxArchitecture sets dispose={null} on InstancedMeshes and keeps live geometries across StrictMode & expansion', () => {
@@ -301,31 +298,6 @@ describe('Phase 2 Code Review Regression Fixes', () => {
       // StrictMode must NOT have revoked active blob URLs prematurely!
       expect(revokedUrls).not.toContain(activeModelUrl);
       expect(revokedUrls).not.toContain(activePosterUrl);
-
-      // Submit and verify NaN RPM guard + file input reset
-      mockUploadAssets.mockResolvedValue({
-        modelUrl: 'https://example.com/m.glb',
-        posterUrl: 'https://example.com/p.png',
-      });
-      mockSubmitBooth.mockResolvedValue({
-        ...SAMPLE_BOOTH,
-        id: 'created-1',
-        status: 'pending_review',
-      });
-
-      fireEvent.change(screen.getByLabelText(/Judul Karya/i), {
-        target: { value: 'Zoetrope Test' },
-      });
-      fireEvent.click(
-        screen.getByRole('button', { name: /Kirim Karya untuk Kurasi/i })
-      );
-
-      await waitFor(() => {
-        expect(mockSubmitBooth).toHaveBeenCalledTimes(1);
-      });
-
-      expect(modelInput.value).toBe('');
-      expect(posterInput.value).toBe('');
 
       unmount();
     } finally {

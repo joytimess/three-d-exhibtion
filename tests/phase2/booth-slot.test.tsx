@@ -2,7 +2,7 @@ import React from 'react';
 import * as THREE from 'three';
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Booth } from '@/types/database';
+import type { BoothWithCategory } from '@/types/database';
 
 const { mockUseGLTF, mockUseGLTFClear, mockDisposeObject3D } = vi.hoisted(() => {
   const cache = new Map<string, { scene: THREE.Group; animations: THREE.AnimationClip[] }>();
@@ -65,20 +65,20 @@ vi.mock('@/lib/three/dispose', async () => {
 import { BoothErrorBoundary } from '@/components/three/BoothErrorBoundary';
 import { BoothSlot } from '@/components/three/BoothSlot';
 
-const SAMPLE_BOOTH: Booth = {
+const SAMPLE_BOOTH: BoothWithCategory = {
   id: 'booth-1',
   owner_id: 'owner-1',
   title: 'Phenakistoscope 1833',
   description: 'Piringan ilusi optik berputar',
-  category: 'Optical',
+  category_id: 'cat-6',
+  category: { id: 'cat-6', slug: 'phenakistoscope', name: 'Phenakistoscope' },
   model_url: 'https://example.com/models/phenakistoscope.glb',
   poster_url: 'https://example.com/posters/phenakistoscope.webp',
   interaction_type: 'axis_spin',
   spin_axis: 'z',
   default_rpm: 45,
   max_rpm: 120,
-  status: 'approved',
-  rejection_reason: null,
+  status: 'published',
   slot_index: 0,
   created_at: '2026-12-04T00:00:00Z',
   updated_at: '2026-12-04T00:00:00Z',

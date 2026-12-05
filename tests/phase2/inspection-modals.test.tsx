@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Booth } from '@/types/database';
+import type { BoothWithCategory } from '@/types/database';
 import { useExhibitionStore } from '@/stores/exhibitionStore';
 
 vi.mock('next/dynamic', () => ({
@@ -22,20 +22,20 @@ vi.mock('next/dynamic', () => ({
 import { Inspect3DModal } from '@/components/exhibition/Inspect3DModal';
 import { PosterInspectModal } from '@/components/exhibition/PosterInspectModal';
 
-const SAMPLE_BOOTH: Booth = {
+const SAMPLE_BOOTH: BoothWithCategory = {
   id: 'booth-zoetrope',
   owner_id: 'user-1',
   title: 'Zoetrope Victorian',
   description: 'Silinder animasi optik abad ke-19 dengan celah pandang.',
-  category: 'Animasi Optik',
+  category_id: 'cat-2',
+  category: { id: 'cat-2', slug: 'zoetrope', name: 'Zoetrope' },
   model_url: 'https://example.com/zoetrope.glb',
   poster_url: 'https://example.com/zoetrope-poster.webp',
   interaction_type: 'axis_spin',
   spin_axis: 'y',
   default_rpm: 30,
   max_rpm: 120,
-  status: 'approved',
-  rejection_reason: null,
+  status: 'published',
   slot_index: 0,
   created_at: '2026-12-04T00:00:00Z',
   updated_at: '2026-12-04T00:00:00Z',

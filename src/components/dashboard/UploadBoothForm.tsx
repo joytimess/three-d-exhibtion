@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { submitBooth, uploadBoothAssets } from '@/lib/supabase/booths';
+import { uploadBoothAssets } from '@/lib/supabase/booths';
 import { disposeObject3D } from '@/lib/three/dispose';
 import { createConfiguredGltfLoader } from '@/lib/three/gltfLoader';
 import {
@@ -13,7 +13,7 @@ import {
   validateGlbConstraints,
   validatePosterConstraints,
 } from '@/lib/validation/upload';
-import type { Booth, InteractionType, SpinAxis } from '@/types/database';
+import type { BoothWithCategory, InteractionType, SpinAxis } from '@/types/database';
 
 const DynamicInspect3DCanvas = dynamic(
   () => import('@/components/three/Inspect3DCanvas'),
@@ -29,21 +29,19 @@ const DynamicInspect3DCanvas = dynamic(
 
 export interface UploadBoothFormProps {
   userId: string;
-  initialBooths: Booth[];
+  initialBooths: BoothWithCategory[];
 }
 
-const STATUS_BADGE: Record<Booth['status'], string> = {
-  pending_review: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
-  approved: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
-  rejected: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
-  archived: 'border-slate-600 bg-slate-800 text-slate-300',
+const STATUS_BADGE: Record<BoothWithCategory['status'], string> = {
+  draft: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  published: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
 };
 
 export function UploadBoothForm({
   userId,
   initialBooths,
 }: UploadBoothFormProps): React.JSX.Element {
-  const [booths, setBooths] = useState<Booth[]>(initialBooths);
+  const [booths] = useState<BoothWithCategory[]>(initialBooths);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('');
@@ -220,6 +218,8 @@ export function UploadBoothForm({
     const cleanTitle = sanitizePlainText(title, 120);
     const cleanDescription = sanitizePlainText(description, 1500);
     const cleanCategory = sanitizePlainText(category, 60);
+    void cleanDescription;
+    void cleanCategory;
 
     if (!cleanTitle) {
       setSubmitError('Judul karya wajib diisi.');
@@ -230,39 +230,13 @@ export function UploadBoothForm({
       return;
     }
 
-    const numericMaxRpm = Number.isFinite(maxRpm) ? maxRpm : 120;
-    const numericDefaultRpm = Number.isFinite(defaultRpm) ? defaultRpm : 0;
-    const safeMaxRpm = Math.max(0, Math.min(600, Math.round(numericMaxRpm)));
-    const safeDefaultRpm =
-      interactionType === 'static'
-        ? 0
-        : Math.max(0, Math.min(safeMaxRpm, Math.round(numericDefaultRpm)));
-
     setIsSubmitting(true);
-    setSubmitStatus('Mengunggah file .glb dan poster ke Supabase Storage...');
+    setSubmitStatus('Mengunggah file .glb dan poster...');
 
     try {
-      const { modelUrl, posterUrl } = await uploadBoothAssets(
-        userId,
-        modelFile,
-        posterFile
-      );
+      // replaced in M3
+      await uploadBoothAssets(userId, modelFile, posterFile);
 
-      setSubmitStatus('Menyimpan metadata karya untuk antrean kurasi...');
-      const created = await submitBooth({
-        owner_id: userId,
-        title: cleanTitle,
-        description: cleanDescription || null,
-        category: cleanCategory || null,
-        model_url: modelUrl,
-        poster_url: posterUrl,
-        interaction_type: interactionType,
-        spin_axis: interactionType === 'axis_spin' ? spinAxis : null,
-        default_rpm: safeDefaultRpm,
-        max_rpm: safeMaxRpm,
-      });
-
-      setBooths((prev) => [created, ...prev]);
       setTitle('');
       setDescription('');
       setCategory('');
@@ -277,9 +251,7 @@ export function UploadBoothForm({
       if (posterInputRef.current) {
         posterInputRef.current.value = '';
       }
-      setSubmitStatus(
-        'Karya berhasil dikirim! Status saat ini: pending_review (menunggu persetujuan Admin).'
-      );
+      setSubmitStatus('Berkas siap. Formulir upload v2 diaktifkan pada M3.');
     } catch (error) {
       setSubmitError(
         error instanceof Error
@@ -297,7 +269,7 @@ export function UploadBoothForm({
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-6">
         <div>
           <span className="text-xs font-semibold uppercase tracking-widest text-cyan-400">
-            Dashboard Exhibitor
+            Dashboard Admin
           </span>
           <h1 className="mt-1 text-2xl font-bold text-white">
             Upload Karya 3D &amp; Poster Edukatif
@@ -538,12 +510,13 @@ export function UploadBoothForm({
             </div>
           )}
 
+          {/* replaced in M3 */}
           <button
             type="submit"
-            disabled={isSubmitting || isValidatingModel || isValidatingPoster}
+            disabled
             className="w-full rounded-lg bg-cyan-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isSubmitting ? 'Mengunggah...' : 'Kirim Karya untuk Kurasi'}
+            {isSubmitting ? 'Mengunggah...' : 'Simpan Karya'}
           </button>
         </form>
 
@@ -587,14 +560,14 @@ export function UploadBoothForm({
         </section>
       </div>
 
-      {/* Exhibitor's Submitted Booths */}
+      {/* Admin's Submitted Booths */}
       <section className="space-y-4">
         <h2 className="text-lg font-bold text-white">
-          Status Karya Saya ({booths.length})
+          Status Karya ({booths.length})
         </h2>
         {booths.length === 0 ? (
           <p className="rounded-xl border border-slate-800 bg-slate-900/40 p-6 text-sm text-slate-400">
-            Anda belum mengunggah karya apa pun.
+            Belum ada karya.
           </p>
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
@@ -607,10 +580,8 @@ export function UploadBoothForm({
                   <div>
                     <h3 className="font-semibold text-white">{booth.title}</h3>
                     <p className="text-xs text-slate-400">
-                      {booth.category ?? 'Umum'} • {booth.interaction_type}
-                      {booth.slot_index !== null
-                        ? ` • Slot #${booth.slot_index + 1}`
-                        : ''}
+                      {booth.category?.name ?? 'Umum'} • {booth.interaction_type}
+                      {` • Slot #${booth.slot_index + 1}`}
                     </p>
                   </div>
                   <span
@@ -619,11 +590,6 @@ export function UploadBoothForm({
                     {booth.status}
                   </span>
                 </div>
-                {booth.rejection_reason && (
-                  <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                    Catatan kurator: {booth.rejection_reason}
-                  </p>
-                )}
               </article>
             ))}
           </div>

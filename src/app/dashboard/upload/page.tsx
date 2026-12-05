@@ -1,9 +1,9 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { UploadBoothForm } from '@/components/dashboard/UploadBoothForm';
-import { fetchMyBooths } from '@/lib/supabase/booths';
+import { fetchAllBoothsForAdmin } from '@/lib/supabase/booths';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import type { Booth } from '@/types/database';
+import type { BoothWithCategory } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,9 +17,9 @@ export default async function DashboardUploadPage() {
     redirect('/login?next=/dashboard/upload');
   }
 
-  let myBooths: Booth[] = [];
+  let myBooths: BoothWithCategory[] = [];
   try {
-    myBooths = await fetchMyBooths(user.id, supabase);
+    myBooths = await fetchAllBoothsForAdmin(supabase);
   } catch {
     myBooths = [];
   }

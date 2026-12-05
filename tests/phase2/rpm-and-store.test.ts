@@ -7,22 +7,22 @@ import {
   rpmToRadPerSec,
 } from '@/lib/three/rpm';
 import { useExhibitionStore, type CameraPose } from '@/stores/exhibitionStore';
-import type { Booth } from '@/types/database';
+import type { BoothWithCategory } from '@/types/database';
 
-const SAMPLE_BOOTH: Booth = {
+const SAMPLE_BOOTH: BoothWithCategory = {
   id: 'booth-1',
   owner_id: 'user-1',
   title: 'Zoetrope Klasik',
   description: 'Alat animasi silinder berputar',
-  category: 'Optical Toy',
+  category_id: 'cat-2',
+  category: { id: 'cat-2', slug: 'zoetrope', name: 'Zoetrope' },
   model_url: 'https://example.com/zoetrope.glb',
   poster_url: 'https://example.com/zoetrope.webp',
   interaction_type: 'axis_spin',
   spin_axis: 'y',
   default_rpm: 30,
   max_rpm: 120,
-  status: 'approved',
-  rejection_reason: null,
+  status: 'published',
   slot_index: 0,
   created_at: '2026-12-04T00:00:00Z',
   updated_at: '2026-12-04T00:00:00Z',

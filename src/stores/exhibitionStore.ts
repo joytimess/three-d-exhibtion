@@ -3,7 +3,7 @@ import {
   calculateSegmentCount,
   getCameraSegmentIndex,
 } from '@/lib/three/layout';
-import type { Booth } from '@/types/database';
+import type { BoothWithCategory } from '@/types/database';
 
 export type InspectionModalMode = 'none' | 'poster' | 'inspect3d';
 
@@ -14,7 +14,7 @@ export interface CameraPose {
 }
 
 export interface ExhibitionState {
-  booths: Booth[];
+  booths: BoothWithCategory[];
   segmentCount: number;
   cameraSegment: number;
   activeModal: InspectionModalMode;
@@ -22,7 +22,7 @@ export interface ExhibitionState {
   inspectRpm: number;
   isPlaying: boolean;
   cameraReturnPose: CameraPose | null;
-  setBooths: (booths: Booth[]) => void;
+  setBooths: (booths: BoothWithCategory[]) => void;
   updateCameraZ: (cameraZ: number) => void;
   openPoster: (boothId: string, returnPose: CameraPose) => void;
   openInspect3D: (boothId: string, returnPose: CameraPose) => void;
@@ -31,7 +31,7 @@ export interface ExhibitionState {
   closeInspection: () => void;
 }
 
-function computeRequiredCapacity(booths: Booth[]): number {
+function computeRequiredCapacity(booths: BoothWithCategory[]): number {
   let maxCapacity = booths.length;
   for (const booth of booths) {
     if (booth.slot_index !== null && booth.slot_index + 1 > maxCapacity) {

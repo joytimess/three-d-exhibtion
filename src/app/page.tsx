@@ -24,7 +24,7 @@ export default function HomePage() {
           href="/login"
           className="rounded-lg border border-slate-700 bg-slate-900 px-6 py-3 text-sm font-semibold text-slate-100 transition hover:border-slate-500"
         >
-          Login Exhibitor / Admin
+          Masuk Admin
         </Link>
       </div>
       <section

@@ -6,11 +6,11 @@ import {
   filterBooths,
 } from '@/lib/exhibition/directory';
 import { BOOTHS_PER_SEGMENT } from '@/lib/constants/exhibition';
-import type { Booth } from '@/types/database';
+import type { BoothWithCategory } from '@/types/database';
 
 export interface LobbyDirectoryBoardProps {
-  booths: Booth[];
-  onTeleportToBooth: (booth: Booth) => void;
+  booths: BoothWithCategory[];
+  onTeleportToBooth: (booth: BoothWithCategory) => void;
   onClose?: () => void;
 }
 
@@ -35,7 +35,7 @@ export function LobbyDirectoryBoard({
   const categories = useMemo(() => {
     const set = new Set<string>();
     for (const booth of booths) {
-      const cat = booth.category?.trim();
+      const cat = booth.category?.name?.trim();
       if (cat) {
         set.add(cat);
       }
@@ -161,7 +161,7 @@ export function LobbyDirectoryBoard({
                       {booth.title}
                     </h3>
                     <p className="mt-0.5 text-[11px] text-slate-400">
-                      {booth.category || 'Umum'} • Segmen {segNum}
+                      {booth.category?.name || 'Umum'} • Segmen {segNum}
                     </p>
                   </div>
                 </div>

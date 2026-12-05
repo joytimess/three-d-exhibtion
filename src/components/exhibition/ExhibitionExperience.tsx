@@ -42,7 +42,7 @@ import {
 } from '@/stores/exhibitionStore';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { useVrStore } from '@/stores/vrStore';
-import type { Booth } from '@/types/database';
+import type { BoothWithCategory } from '@/types/database';
 import { ChatHud2D } from './ChatHud2D';
 import { Inspect3DModal } from './Inspect3DModal';
 import { InspectDevicesScreen } from './InspectDevicesScreen';
@@ -50,7 +50,7 @@ import { LobbyDirectoryBoard } from './LobbyDirectoryBoard';
 import { PosterInspectModal } from './PosterInspectModal';
 
 export interface ExhibitionExperienceProps {
-  initialBooths: Booth[];
+  initialBooths: BoothWithCategory[];
   initialNickname?: string;
   initialBoothId?: string | null;
 }
@@ -92,8 +92,8 @@ function resolveSessionIdentity(preferredNickname?: string): {
 function resolveBoothForGaze(
   boothIdOrSlot: string,
   object: THREE.Object3D,
-  booths: Booth[]
-): Booth | null {
+  booths: BoothWithCategory[]
+): BoothWithCategory | null {
   const direct = booths.find((b) => b.id === boothIdOrSlot);
   if (direct) {
     return direct;
@@ -532,7 +532,7 @@ export function ExhibitionExperience({
   }, []);
 
   const handleTeleportToBooth = useCallback(
-    (booth: Booth) => {
+    (booth: BoothWithCategory) => {
       if (
         typeof booth.slot_index !== 'number' ||
         !Number.isInteger(booth.slot_index) ||

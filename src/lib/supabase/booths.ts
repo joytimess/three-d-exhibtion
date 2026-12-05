@@ -2,7 +2,28 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { STORAGE_BUCKET } from '@/lib/constants/exhibition';
 import { createBrowserSupabaseClient } from '@/lib/supabase/client';
 import { detectPosterExtension } from '@/lib/validation/upload';
-import type { Booth, BoothInsert, Database } from '@/types/database';
+import type { BoothWithCategory, CategoryRef, Database } from '@/types/database';
+
+export const BOOTH_SELECT_WITH_CATEGORY =
+  '*, category:categories(id, slug, name)' as const;
+
+type RawBoothWithCategory = Omit<BoothWithCategory, 'description' | 'category'> & {
+  description: string | null;
+  category?: CategoryRef | CategoryRef[] | null;
+};
+
+function normalizeBoothRow(row: RawBoothWithCategory): BoothWithCategory {
+  const rawCategory = row.category;
+  const category = Array.isArray(rawCategory)
+    ? rawCategory[0] ?? null
+    : rawCategory ?? null;
+
+  return {
+    ...row,
+    description: row.description ?? '',
+    category,
+  };
+}
 
 function resolveClient(
   client?: SupabaseClient<Database>
@@ -34,61 +55,49 @@ function formatStorageError(rawMessage: string): string {
   return `Gagal mengunggah berkas ke Storage: ${rawMessage}`;
 }
 
-export async function fetchApprovedBooths(
+export async function fetchPublishedBooths(
   client?: SupabaseClient<Database>
-): Promise<Booth[]> {
+): Promise<BoothWithCategory[]> {
   const supabase = resolveClient(client);
   const { data, error } = await supabase
     .from('booths')
-    .select('*')
-    .eq('status', 'approved')
+    .select(BOOTH_SELECT_WITH_CATEGORY)
+    .eq('status', 'published')
     .order('slot_index', { ascending: true });
 
   if (error) {
     throw new Error(`Gagal memuat daftar karya pameran: ${error.message}`);
   }
-  return data ?? [];
+
+  return ((data ?? []) as unknown as RawBoothWithCategory[]).map(normalizeBoothRow);
 }
 
-export async function fetchMyBooths(
-  userId: string,
-  client?: SupabaseClient<Database>
-): Promise<Booth[]> {
-  const supabase = resolveClient(client);
-  const { data, error } = await supabase
+export async function fetchAllBoothsForAdmin(
+  client: SupabaseClient<Database>
+): Promise<BoothWithCategory[]> {
+  const { data, error } = await client
     .from('booths')
-    .select('*')
-    .eq('owner_id', userId)
-    .order('created_at', { ascending: false });
+    .select(BOOTH_SELECT_WITH_CATEGORY)
+    .order('updated_at', { ascending: false });
 
   if (error) {
-    throw new Error(`Gagal memuat karya Anda: ${error.message}`);
+    throw new Error(`Gagal memuat daftar karya dashboard: ${error.message}`);
   }
-  return data ?? [];
-}
 
-export async function fetchPendingBooths(
-  client?: SupabaseClient<Database>
-): Promise<Booth[]> {
-  const supabase = resolveClient(client);
-  const { data, error } = await supabase
-    .from('booths')
-    .select('*')
-    .eq('status', 'pending_review')
-    .order('created_at', { ascending: true });
-
-  if (error) {
-    throw new Error(`Gagal memuat antrean kurasi: ${error.message}`);
-  }
-  return data ?? [];
+  return ((data ?? []) as unknown as RawBoothWithCategory[]).map(normalizeBoothRow);
 }
 
 export async function uploadBoothAssets(
-  userId: string,
+  adminId: string,
   modelFile: File,
   posterFile: File,
   client?: SupabaseClient<Database>
-): Promise<{ modelUrl: string; posterUrl: string }> {
+): Promise<{
+  modelPath: string;
+  posterPath: string;
+  modelUrl: string;
+  posterUrl: string;
+}> {
   const supabase = resolveClient(client);
   const assetId = generateAssetUuid();
 
@@ -97,8 +106,8 @@ export async function uploadBoothAssets(
   );
   const posterExt = detectPosterExtension(posterHeader) ?? 'webp';
 
-  const modelPath = `models/${userId}/${assetId}.glb`;
-  const posterPath = `posters/${userId}/${assetId}.${posterExt}`;
+  const modelPath = `models/${adminId}/${assetId}.glb`;
+  const posterPath = `posters/${adminId}/${assetId}.${posterExt}`;
 
   const { error: modelUploadError } = await supabase.storage
     .from(STORAGE_BUCKET)
@@ -128,7 +137,6 @@ export async function uploadBoothAssets(
     });
 
   if (posterUploadError) {
-    // Best-effort cleanup so no orphan GLB remains in storage
     await supabase.storage.from(STORAGE_BUCKET).remove([modelPath]);
     throw new Error(formatStorageError(posterUploadError.message));
   }
@@ -141,64 +149,9 @@ export async function uploadBoothAssets(
     .getPublicUrl(posterPath);
 
   return {
+    modelPath,
+    posterPath,
     modelUrl: modelPublic.publicUrl,
     posterUrl: posterPublic.publicUrl,
   };
-}
-
-export async function submitBooth(
-  payload: BoothInsert,
-  client?: SupabaseClient<Database>
-): Promise<Booth> {
-  const supabase = resolveClient(client);
-  const { data, error } = await supabase
-    .from('booths')
-    .insert({
-      ...payload,
-      status: 'pending_review',
-    })
-    .select('*')
-    .single();
-
-  if (error || !data) {
-    throw new Error(
-      `Gagal menyimpan metadata karya: ${error?.message ?? 'Unknown error'}`
-    );
-  }
-  return data;
-}
-
-export async function approveBooth(
-  boothId: string,
-  requestedSlot?: number,
-  client?: SupabaseClient<Database>
-): Promise<number> {
-  const supabase = resolveClient(client);
-  const { data, error } = await supabase.rpc('approve_booth', {
-    p_booth_id: boothId,
-    p_requested_slot: requestedSlot ?? null,
-  });
-
-  if (error || typeof data !== 'number') {
-    throw new Error(
-      `Gagal menyetujui karya: ${error?.message ?? 'Slot tidak valid'}`
-    );
-  }
-  return data;
-}
-
-export async function rejectBooth(
-  boothId: string,
-  reason: string,
-  client?: SupabaseClient<Database>
-): Promise<void> {
-  const supabase = resolveClient(client);
-  const { error } = await supabase.rpc('reject_booth', {
-    p_booth_id: boothId,
-    p_reason: reason,
-  });
-
-  if (error) {
-    throw new Error(`Gagal menolak karya: ${error.message}`);
-  }
 }

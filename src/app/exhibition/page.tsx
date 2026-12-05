@@ -1,19 +1,19 @@
 import React from 'react';
 import { ExhibitionExperience } from '@/components/exhibition/ExhibitionExperience';
-import { fetchApprovedBooths } from '@/lib/supabase/booths';
+import { fetchPublishedBooths } from '@/lib/supabase/booths';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import type { Booth } from '@/types/database';
+import type { BoothWithCategory } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
 async function loadExhibitionData(): Promise<{
-  booths: Booth[];
+  booths: BoothWithCategory[];
   initialNickname?: string;
 }> {
   try {
     const supabase = await createServerSupabaseClient();
     const [booths, userResult] = await Promise.all([
-      fetchApprovedBooths(supabase),
+      fetchPublishedBooths(supabase),
       supabase.auth.getUser(),
     ]);
 

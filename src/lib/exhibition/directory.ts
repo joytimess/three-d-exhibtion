@@ -1,6 +1,6 @@
 import { STANDING_EYE_HEIGHT } from '@/lib/constants/exhibition';
 import { calculateBoothTransform } from '@/lib/three/layout';
-import type { Booth } from '@/types/database';
+import type { BoothWithCategory } from '@/types/database';
 
 export interface FrontOfBoothPose {
   position: [number, number, number];
@@ -8,16 +8,16 @@ export interface FrontOfBoothPose {
 }
 
 export interface DeepLinkSpawnPose extends FrontOfBoothPose {
-  booth: Booth;
+  booth: BoothWithCategory;
 }
 
 const CORRIDOR_VIEW_OFFSET_X = 1.5;
 
 export function filterBooths(
-  booths: Booth[],
+  booths: BoothWithCategory[],
   query: string,
   category: string
-): Booth[] {
+): BoothWithCategory[] {
   const normalizedQuery = query.trim().toLowerCase();
   const normalizedCategory = category.trim().toLowerCase();
   const filterByCategory =
@@ -27,8 +27,10 @@ export function filterBooths(
 
   return booths.filter((booth) => {
     if (filterByCategory) {
-      const boothCat = (booth.category ?? '').trim().toLowerCase();
-      if (boothCat !== normalizedCategory) {
+      const matchesId = booth.category_id.toLowerCase() === normalizedCategory;
+      const matchesSlug = (booth.category?.slug ?? '').toLowerCase() === normalizedCategory;
+      const matchesName = (booth.category?.name ?? '').toLowerCase() === normalizedCategory;
+      if (!matchesId && !matchesSlug && !matchesName) {
         return false;
       }
     }
@@ -37,7 +39,7 @@ export function filterBooths(
       return true;
     }
 
-    const haystack = `${booth.title} ${booth.description ?? ''} ${booth.category ?? ''}`.toLowerCase();
+    const haystack = `${booth.title} ${booth.description} ${booth.category?.name ?? ''}`.toLowerCase();
     return haystack.includes(normalizedQuery);
   });
 }
@@ -57,7 +59,7 @@ export function computeFrontOfBoothPose(slotIndex: number): FrontOfBoothPose {
 
 export function resolveDeepLinkSpawnPose(
   boothIdParam: string | null | undefined,
-  approvedBooths: Booth[]
+  publishedBooths: BoothWithCategory[]
 ): DeepLinkSpawnPose | null {
   if (typeof boothIdParam !== 'string') {
     return null;
@@ -67,16 +69,16 @@ export function resolveDeepLinkSpawnPose(
     return null;
   }
 
-  const matched = approvedBooths.find(
+  const matched = publishedBooths.find(
     (b) =>
       b.id === trimmed &&
-      b.status === 'approved' &&
+      b.status === 'published' &&
       typeof b.slot_index === 'number' &&
       Number.isInteger(b.slot_index) &&
       b.slot_index >= 0
   );
 
-  if (!matched || matched.slot_index === null) {
+  if (!matched) {
     return null;
   }
 

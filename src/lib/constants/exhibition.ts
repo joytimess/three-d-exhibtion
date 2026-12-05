@@ -3,6 +3,7 @@ export const SEGMENT_LENGTH = 12 as const;
 export const SEGMENT_HEIGHT = 5 as const;
 export const CORRIDOR_WIDTH = 6 as const;
 export const BOOTHS_PER_SEGMENT = 4 as const;
+export const MAX_EXHIBITION_SLOTS = 32 as const;
 
 export const PEDESTAL_HEIGHT = 1.0 as const;
 export const NORMALIZED_MODEL_SIZE = 0.9 as const;

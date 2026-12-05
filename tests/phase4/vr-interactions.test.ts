@@ -135,22 +135,22 @@ import { ExhibitionExperience } from '@/components/exhibition/ExhibitionExperien
 import { useExhibitionStore } from '@/stores/exhibitionStore';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { useVrStore } from '@/stores/vrStore';
-import type { Booth } from '@/types/database';
+import type { BoothWithCategory } from '@/types/database';
 
-const SAMPLE_BOOTH: Booth = {
+const SAMPLE_BOOTH: BoothWithCategory = {
   id: 'booth-1',
   owner_id: 'owner-1',
   title: 'Phenakistoscope',
   description: 'Alat animasi optik klasik.',
-  category: 'Animasi',
+  category_id: 'cat-6',
+  category: { id: 'cat-6', slug: 'phenakistoscope', name: 'Phenakistoscope' },
   model_url: 'https://example.com/model.glb',
   poster_url: 'https://example.com/poster.webp',
   interaction_type: 'axis_spin',
   spin_axis: 'y',
   default_rpm: 30,
   max_rpm: 120,
-  status: 'approved',
-  rejection_reason: null,
+  status: 'published',
   slot_index: 0,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
