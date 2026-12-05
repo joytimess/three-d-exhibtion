@@ -3,27 +3,49 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import {
-  BLENDER_NODE_NAMES,
-  STANDING_EYE_HEIGHT,
-} from '@/lib/constants/exhibition';
-import {
-  isColliderWallNodeName,
-  isNavFloorNodeName,
-} from '@/lib/three/blenderContract';
-import { getCameraSegmentIndex } from '@/lib/three/layout';
-import {
-  resolveWalkClickTarget,
-  type RayHitInfo,
-} from '@/lib/three/navigation';
-import { findSeatAnchor } from '@/lib/three/sofa';
-import { SIT_TRANSITION_S } from '@/lib/three/seatFlow';
+import { STANDING_EYE_HEIGHT } from '@/lib/constants/exhibition';
 import { type CameraTween, sampleCameraTween } from '@/lib/three/cameraTween';
+import { getCameraSegmentIndex } from '@/lib/three/layout';
+import { clampWalkBounds } from '@/lib/three/layoutC';
+import {
+  ARRIVAL_EPSILON_M,
+  COLLISION_PROBE_HEIGHTS_M,
+  TAP_MAX_MOVE_PX,
+  WALK_SPEED_MPS,
+  type CollisionProbe,
+  type StuckTracker,
+  createStuckTracker,
+  isTapGesture,
+  isTypingTarget,
+  keyboardAxes,
+  moveVectorFromAxes,
+  resolveCollisionMove,
+  stepToward,
+  updateStuckTracker,
+} from '@/lib/three/locomotion';
+import {
+  type IntentHit,
+  type PointerIntent,
+  resolvePointerIntent,
+} from '@/lib/three/pointerIntent';
 import { clampFrameDelta } from '@/lib/three/rpm';
+import {
+  SEAT_TRIGGER_DISTANCE_M,
+  SIT_TRANSITION_S,
+  horizontalDistance,
+} from '@/lib/three/seatFlow';
 import {
   useExhibitionStore,
   type CameraPose,
 } from '@/stores/exhibitionStore';
+import { useLocomotionStore } from '@/stores/locomotionStore';
+import { useNoticeStore } from '@/stores/noticeStore';
+
+/** Booth and hero taps are handed to the inspect flow (PRD FR-04). */
+export type InspectIntent = Extract<
+  PointerIntent,
+  { kind: 'booth' } | { kind: 'hero' }
+>;
 
 export interface ForcedCameraTarget {
   position: [number, number, number];
@@ -36,17 +58,27 @@ export interface ForcedCameraTarget {
 
 export interface NonVrControlsProps {
   enabled: boolean;
-  eyeHeight?: number;
   forcedTarget?: ForcedCameraTarget | null;
   onPoseChange?: (pose: CameraPose) => void;
   onMovementStateChange?: (isMoving: boolean) => void;
+  onInspectIntent?: (intent: InspectIntent) => void;
 }
 
-const DRAG_THRESHOLD_PX = 6;
 const LOOK_SENSITIVITY = 0.004;
 const MAX_PITCH_RAD = 1.2;
-const MOVE_DAMPING = 7.0;
-const ARRIVAL_EPSILON_SQ = 0.0004;
+const JOYSTICK_DEADZONE = 0.05;
+/** Frame displacement above this counts as moving (PRD FR-02). */
+const MOVED_EPSILON_M = 1e-4;
+const BLOCKED_NOTICE = 'Jalur terhalang, coba titik lain';
+
+interface PointerGesture {
+  startX: number;
+  startY: number;
+  startT: number;
+  lastX: number;
+  lastY: number;
+  rotating: boolean;
+}
 
 export function applyNonVrTouchAction(domElement: HTMLElement): () => void {
   const previous = domElement.style.touchAction;
@@ -56,36 +88,44 @@ export function applyNonVrTouchAction(domElement: HTMLElement): () => void {
   };
 }
 
-function resolveHitNodeName(obj: THREE.Object3D): string {
-  const seatAnchor = findSeatAnchor(obj);
-  if (seatAnchor) {
-    return seatAnchor.name;
-  }
-  let cursor: THREE.Object3D | null = obj;
-  while (cursor) {
-    const name = cursor.name;
-    if (
-      isColliderWallNodeName(name) ||
-      isNavFloorNodeName(name) ||
-      name === 'Gallery_Sofa_Visual' ||
-      name.startsWith(BLENDER_NODE_NAMES.waypointPrefix) ||
-      name.startsWith(BLENDER_NODE_NAMES.seatPrefix) ||
-      name.startsWith('Slot_Model_') ||
-      name.startsWith('Slot_Poster_')
-    ) {
-      return name;
+function clampUnit(v: number): number {
+  return Math.max(-1, Math.min(1, v));
+}
+
+function eventElement(target: EventTarget | null): Element | null {
+  return target instanceof Element ? target : null;
+}
+
+/**
+ * Ray probe against the single Collider_Wall mesh at three heights (PRD FR-02).
+ * Without a registry nothing blocks, so the visitor is never trapped by a
+ * missing contract.
+ */
+function createWallProbe(
+  raycaster: THREE.Raycaster,
+  origin: THREE.Vector3,
+  dir: THREE.Vector3
+): CollisionProbe {
+  return (ox, oz, dx, dz, maxDistance) => {
+    const wall = useExhibitionStore.getState().layoutRegistry?.colliderWall;
+    if (!wall) return false;
+    dir.set(dx, 0, dz);
+    raycaster.far = maxDistance;
+    for (const y of COLLISION_PROBE_HEIGHTS_M) {
+      origin.set(ox, y, oz);
+      raycaster.set(origin, dir);
+      if (raycaster.intersectObject(wall, false).length > 0) return true;
     }
-    cursor = cursor.parent;
-  }
-  return obj.name;
+    return false;
+  };
 }
 
 export function NonVrControls({
   enabled,
-  eyeHeight = STANDING_EYE_HEIGHT,
   forcedTarget = null,
   onPoseChange,
   onMovementStateChange,
+  onInspectIntent,
 }: NonVrControlsProps): null {
   const { camera, gl, scene } = useThree();
   const activeModal = useExhibitionStore((s) => s.activeModal);
@@ -93,39 +133,43 @@ export function NonVrControls({
 
   const yawRef = useRef(0);
   const pitchRef = useRef(0);
-  const hasTargetRef = useRef(false);
   const tweenRef = useRef<CameraTween | null>(null);
-  const wasMovingRef = useRef(false);
   const lastForcedTokenRef = useRef<number | null>(null);
-  const draggingRef = useRef(false);
-  const movedDuringDragRef = useRef(false);
-  const pointerDownPosRef = useRef({ x: 0, y: 0 });
-  const lastPointerPosRef = useRef({ x: 0, y: 0 });
+  const keysRef = useRef<Set<string>>(new Set());
+  const pointerRef = useRef<PointerGesture | null>(null);
+  const stuckRef = useRef<StuckTracker | null>(null);
+  const stuckTargetRef = useRef<object | null>(null);
+  const wasMovingRef = useRef(false);
   const lastReportedSegmentRef = useRef(-1);
   const prevModalRef = useRef(activeModal);
   const onPoseChangeRef = useRef(onPoseChange);
   onPoseChangeRef.current = onPoseChange;
   const onMovementStateChangeRef = useRef(onMovementStateChange);
   onMovementStateChangeRef.current = onMovementStateChange;
+  const onInspectIntentRef = useRef(onInspectIntent);
+  onInspectIntentRef.current = onInspectIntent;
 
-  const scratch = useMemo(
-    () => ({
-      raycaster: new THREE.Raycaster(),
+  const scratch = useMemo(() => {
+    const raycaster = new THREE.Raycaster();
+    const probeOrigin = new THREE.Vector3();
+    const probeDir = new THREE.Vector3();
+    return {
+      raycaster,
       ndc: new THREE.Vector2(),
       euler: new THREE.Euler(0, 0, 0, 'YXZ'),
-      targetPos: new THREE.Vector3(0, eyeHeight, 4),
-      hitsBuffer: [] as RayHitInfo[],
+      prevPos: new THREE.Vector3(),
+      probe: createWallProbe(raycaster, probeOrigin, probeDir),
+      hits: [] as IntentHit[],
       pose: {
-        position: [0, eyeHeight, 4] as [number, number, number],
+        position: [0, STANDING_EYE_HEIGHT, 0] as [number, number, number],
         yaw: 0,
         pitch: 0,
       } satisfies CameraPose,
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
+    };
+  }, []);
 
-  // Apply explicit camera transitions (e.g., sitting onto Seat_XX or standing up via HUD button)
+  // Apply explicit camera transitions (sit/stand). Non-instant moves are timed
+  // tweens; instant moves snap and cancel any tween still running.
   useEffect(() => {
     if (!forcedTarget || forcedTarget.token === lastForcedTokenRef.current) {
       return;
@@ -138,7 +182,6 @@ export function NonVrControls({
         forcedTarget.position[1],
         forcedTarget.position[2]
       );
-      hasTargetRef.current = false;
       if (
         typeof forcedTarget.yaw === 'number' &&
         Number.isFinite(forcedTarget.yaw)
@@ -158,13 +201,11 @@ export function NonVrControls({
       return;
     }
 
-    // Timed tween (0.35 s by default). Yaw turns the short way; the walk-to-click
-    // lerp is cancelled so the two paths never fight over the camera position.
+    // Timed tween (0.35 s by default). Yaw turns the short way.
     const toYaw =
       typeof forcedTarget.yaw === 'number' && Number.isFinite(forcedTarget.yaw)
         ? forcedTarget.yaw
         : null;
-    hasTargetRef.current = false;
     tweenRef.current = {
       fromPos: camera.position.clone(),
       toPos: new THREE.Vector3(
@@ -196,69 +237,113 @@ export function NonVrControls({
       );
       yawRef.current = cameraReturnPose.yaw;
       pitchRef.current = cameraReturnPose.pitch;
-      hasTargetRef.current = false;
       scratch.euler.set(pitchRef.current, yawRef.current, 0, 'YXZ');
       camera.quaternion.setFromEuler(scratch.euler);
     }
   }, [activeModal, cameraReturnPose, camera, scratch]);
 
+  // Keyboard: WASD and arrows. Keys typed into a text field never move the visitor.
+  useEffect(() => {
+    if (!enabled) return;
+    const keys = keysRef.current;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        isTypingTarget(document.activeElement) ||
+        isTypingTarget(eventElement(event.target))
+      ) {
+        return;
+      }
+      keys.add(event.code);
+    };
+    const handleKeyUp = (event: KeyboardEvent) => {
+      keys.delete(event.code);
+    };
+    const handleFocusIn = (event: FocusEvent) => {
+      if (isTypingTarget(eventElement(event.target))) keys.clear();
+    };
+    const handleBlur = () => {
+      keys.clear();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('focusin', handleFocusIn);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('focusin', handleFocusIn);
+      window.removeEventListener('blur', handleBlur);
+      keys.clear();
+    };
+  }, [enabled]);
+
+  // Pointer: drag turns the view; a short, still press is a tap and resolves
+  // to one intent (PRD FR-02, FR-04).
   useEffect(() => {
     const domElement = gl.domElement;
     if (!enabled || !domElement) {
-      draggingRef.current = false;
+      pointerRef.current = null;
       return;
     }
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (event.button !== 0) {
-        return;
-      }
-      draggingRef.current = true;
-      movedDuringDragRef.current = false;
-      pointerDownPosRef.current = { x: event.clientX, y: event.clientY };
-      lastPointerPosRef.current = { x: event.clientX, y: event.clientY };
+      if (event.button !== 0) return;
+      pointerRef.current = {
+        startX: event.clientX,
+        startY: event.clientY,
+        startT: performance.now(),
+        lastX: event.clientX,
+        lastY: event.clientY,
+        rotating: false,
+      };
     };
 
     const handlePointerMove = (event: PointerEvent) => {
-      if (!draggingRef.current) {
-        return;
-      }
-      const dxTotal = event.clientX - pointerDownPosRef.current.x;
-      const dyTotal = event.clientY - pointerDownPosRef.current.y;
+      const gesture = pointerRef.current;
+      if (!gesture) return;
       if (
-        !movedDuringDragRef.current &&
-        Math.hypot(dxTotal, dyTotal) > DRAG_THRESHOLD_PX
+        !gesture.rotating &&
+        Math.hypot(
+          event.clientX - gesture.startX,
+          event.clientY - gesture.startY
+        ) > TAP_MAX_MOVE_PX
       ) {
-        movedDuringDragRef.current = true;
+        gesture.rotating = true;
       }
-
-      const dx = event.clientX - lastPointerPosRef.current.x;
-      const dy = event.clientY - lastPointerPosRef.current.y;
-      lastPointerPosRef.current = { x: event.clientX, y: event.clientY };
-
-      if (movedDuringDragRef.current) {
-        yawRef.current -= dx * LOOK_SENSITIVITY;
+      if (gesture.rotating) {
+        yawRef.current -= (event.clientX - gesture.lastX) * LOOK_SENSITIVITY;
         pitchRef.current = Math.min(
           MAX_PITCH_RAD,
-          Math.max(-MAX_PITCH_RAD, pitchRef.current - dy * LOOK_SENSITIVITY)
+          Math.max(
+            -MAX_PITCH_RAD,
+            pitchRef.current - (event.clientY - gesture.lastY) * LOOK_SENSITIVITY
+          )
         );
       }
+      gesture.lastX = event.clientX;
+      gesture.lastY = event.clientY;
     };
 
     const handlePointerUp = (event: PointerEvent) => {
-      if (!draggingRef.current) {
-        return;
-      }
-      draggingRef.current = false;
+      const gesture = pointerRef.current;
+      pointerRef.current = null;
+      if (!gesture) return;
 
-      if (movedDuringDragRef.current) {
+      const durationMs = performance.now() - gesture.startT;
+      if (
+        !isTapGesture(
+          durationMs,
+          event.clientX - gesture.startX,
+          event.clientY - gesture.startY
+        )
+      ) {
         return;
       }
 
       const rect = domElement.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) {
-        return;
-      }
+      if (rect.width <= 0 || rect.height <= 0) return;
       scratch.ndc.set(
         ((event.clientX - rect.left) / rect.width) * 2 - 1,
         -((event.clientY - rect.top) / rect.height) * 2 + 1
@@ -268,31 +353,29 @@ export function NonVrControls({
         scene.children,
         true
       );
-
-      scratch.hitsBuffer.length = 0;
-      for (let i = 0; i < intersections.length; i++) {
-        const hit = intersections[i];
-        scratch.hitsBuffer.push({
-          objectName: resolveHitNodeName(hit.object),
+      scratch.hits.length = 0;
+      for (const hit of intersections) {
+        scratch.hits.push({
+          object: hit.object,
           point: hit.point,
           distance: hit.distance,
         });
       }
 
-      const walkBounds = useExhibitionStore.getState().walkBounds;
-      const resolved = resolveWalkClickTarget(
-        scratch.hitsBuffer,
-        walkBounds,
-        eyeHeight
-      );
-      if (resolved) {
-        scratch.targetPos.set(resolved[0], resolved[1], resolved[2]);
-        hasTargetRef.current = true;
+      const intent = resolvePointerIntent(scratch.hits);
+      if (intent.kind === 'floor') {
+        useLocomotionStore
+          .getState()
+          .dispatch({ type: 'FLOOR_TAP', x: intent.x, z: intent.z });
+      } else if (intent.kind === 'seat') {
+        useLocomotionStore.getState().requestSeatIntent(intent.seatId);
+      } else if (intent.kind === 'booth' || intent.kind === 'hero') {
+        onInspectIntentRef.current?.(intent);
       }
     };
 
     const handlePointerCancel = () => {
-      draggingRef.current = false;
+      pointerRef.current = null;
     };
 
     const restoreTouchAction = applyNonVrTouchAction(domElement);
@@ -309,62 +392,154 @@ export function NonVrControls({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [enabled, gl, camera, scene, eyeHeight, scratch]);
+  }, [enabled, gl, camera, scene, scratch]);
 
   useFrame((_, rawDelta) => {
-    if (!enabled) {
-      return;
-    }
+    if (!enabled) return;
 
     const dt = clampFrameDelta(rawDelta);
+    const cam = camera.position;
+    scratch.prevPos.copy(cam);
 
-    // Advance the timed tween before the quaternion is written, so yaw is not a frame late.
+    // Priority 1: a running tween owns the camera for this frame.
     const tween = tweenRef.current;
     if (tween) {
       tween.elapsed += dt;
-      const sample = sampleCameraTween(tween, camera.position);
-      if (sample.yaw !== null) {
-        yawRef.current = sample.yaw;
-      }
-      if (sample.done) {
-        tweenRef.current = null;
-      }
+      const sample = sampleCameraTween(tween, cam);
+      if (sample.yaw !== null) yawRef.current = sample.yaw;
+      if (sample.done) tweenRef.current = null;
+    } else {
+      updateLocomotion(dt);
     }
 
     scratch.euler.set(pitchRef.current, yawRef.current, 0, 'YXZ');
     camera.quaternion.setFromEuler(scratch.euler);
 
-    if (!tween && hasTargetRef.current) {
-      const alpha = 1 - Math.exp(-MOVE_DAMPING * dt);
-      camera.position.lerp(scratch.targetPos, alpha);
-      if (camera.position.distanceToSquared(scratch.targetPos) < ARRIVAL_EPSILON_SQ) {
-        camera.position.copy(scratch.targetPos);
-        hasTargetRef.current = false;
-      }
-    }
-
-    if (hasTargetRef.current !== wasMovingRef.current) {
-      wasMovingRef.current = hasTargetRef.current;
-      onMovementStateChangeRef.current?.(hasTargetRef.current);
+    const isMoving = cam.distanceTo(scratch.prevPos) > MOVED_EPSILON_M;
+    if (isMoving !== wasMovingRef.current) {
+      wasMovingRef.current = isMoving;
+      onMovementStateChangeRef.current?.(isMoving);
     }
 
     const store = useExhibitionStore.getState();
-    const nextSeg = getCameraSegmentIndex(camera.position.z, store.segmentCount);
+    const nextSeg = getCameraSegmentIndex(cam.z, store.segmentCount);
     if (nextSeg !== lastReportedSegmentRef.current) {
       lastReportedSegmentRef.current = nextSeg;
-      store.updateCameraZ(camera.position.z);
+      store.updateCameraZ(cam.z);
     }
 
     const poseCb = onPoseChangeRef.current;
     if (poseCb) {
-      scratch.pose.position[0] = camera.position.x;
-      scratch.pose.position[1] = camera.position.y;
-      scratch.pose.position[2] = camera.position.z;
+      scratch.pose.position[0] = cam.x;
+      scratch.pose.position[1] = cam.y;
+      scratch.pose.position[2] = cam.z;
       scratch.pose.yaw = yawRef.current;
       scratch.pose.pitch = pitchRef.current;
       poseCb(scratch.pose);
     }
   });
+
+  /** Move by one step, sliding along walls and clamped to the walk bounds. */
+  function applyMove(stepX: number, stepZ: number): void {
+    const cam = camera.position;
+    const resolved = resolveCollisionMove(
+      cam.x,
+      cam.z,
+      stepX,
+      stepZ,
+      scratch.probe
+    );
+    let nx = cam.x + resolved.dx;
+    let nz = cam.z + resolved.dz;
+    const bounds = useExhibitionStore.getState().walkBounds;
+    if (bounds) {
+      const clamped = clampWalkBounds(nx, nz, bounds);
+      nx = clamped.x;
+      nz = clamped.z;
+    }
+    cam.x = nx;
+    cam.z = nz;
+  }
+
+  /** Priority 2-5 of the per-frame rules (PRD FR-02, plan-02 Task 6). */
+  function updateLocomotion(dt: number): void {
+    const loc = useLocomotionStore.getState();
+    const cam = camera.position;
+    if (loc.mode !== 'SITTING') cam.y = STANDING_EYE_HEIGHT;
+
+    const kb = keyboardAxes(keysRef.current);
+    const forward = clampUnit(kb.forward + loc.joystick.y);
+    const strafe = clampUnit(kb.strafe + loc.joystick.x);
+    const hasManual = Math.abs(forward) + Math.abs(strafe) > JOYSTICK_DEADZONE;
+    const mode = loc.mode;
+
+    // Seated or waiting for a seat: no translation; manual input hands control back.
+    if (mode === 'SITTING' || mode === 'SEAT_PENDING') {
+      if (hasManual) loc.dispatch({ type: 'MANUAL_INPUT' });
+      return;
+    }
+
+    if (hasManual) {
+      if (mode === 'AUTO_WALK' || mode === 'SEAT_APPROACH') {
+        loc.dispatch({ type: 'MANUAL_INPUT' });
+      }
+      const dir = moveVectorFromAxes(forward, strafe, yawRef.current);
+      const step = WALK_SPEED_MPS * dt;
+      applyMove(dir.x * step, dir.z * step);
+      return;
+    }
+
+    if (mode === 'AUTO_WALK' || mode === 'SEAT_APPROACH') {
+      updateAutoWalk(mode, dt);
+    }
+  }
+
+  function updateAutoWalk(
+    mode: 'AUTO_WALK' | 'SEAT_APPROACH',
+    dt: number
+  ): void {
+    const loc = useLocomotionStore.getState();
+    const cam = camera.position;
+    const target = loc.target;
+    if (!target) {
+      loc.dispatch({ type: 'BLOCKED' });
+      return;
+    }
+
+    let tracker = stuckRef.current;
+    if (!tracker || stuckTargetRef.current !== target) {
+      tracker = createStuckTracker(cam.x, cam.z);
+      stuckRef.current = tracker;
+      stuckTargetRef.current = target;
+    }
+
+    const step = stepToward(cam.x, cam.z, target.x, target.z, WALK_SPEED_MPS, dt);
+    applyMove(step.x - cam.x, step.z - cam.z);
+
+    if (Math.hypot(cam.x - target.x, cam.z - target.z) <= ARRIVAL_EPSILON_M) {
+      loc.dispatch({ type: 'ARRIVED' });
+      return;
+    }
+
+    if (!updateStuckTracker(tracker, cam.x, cam.z, dt)) return;
+
+    if (mode === 'SEAT_APPROACH') {
+      const registry = useExhibitionStore.getState().layoutRegistry;
+      const seat =
+        registry && loc.seatId ? registry.seats[loc.seatId] : null;
+      if (
+        seat &&
+        horizontalDistance(cam.x, cam.z, seat.position[0], seat.position[2]) <=
+          SEAT_TRIGGER_DISTANCE_M
+      ) {
+        loc.dispatch({ type: 'ARRIVED' });
+        return;
+      }
+    }
+
+    loc.dispatch({ type: 'BLOCKED' });
+    useNoticeStore.getState().showNotice(BLOCKED_NOTICE);
+  }
 
   return null;
 }
