@@ -17,8 +17,14 @@ import type { DistanceLoadZone, SlotAnchor } from '@/lib/three/layoutC';
 import {
   cloneObjectWithOwnedResources,
   disposeObject3D,
+  disposeTexture,
 } from '@/lib/three/dispose';
 import { fitGlbToSlotVolume } from '@/lib/three/normalize';
+import {
+  applyPosterTexture,
+  configurePosterTexture,
+  POSTER_FRAME_ASPECT,
+} from '@/lib/three/posterMaterial';
 import type { BoothWithCategory } from '@/types/database';
 import { BoothErrorBoundary } from './BoothErrorBoundary';
 
@@ -72,6 +78,63 @@ function ActiveBoothModel({
   );
 }
 
+const warnedPosterUrls = new Set<string>();
+
+interface SlotPosterProps {
+  mesh: THREE.Mesh;
+  url: string;
+  boothId: string;
+}
+
+/**
+ * Loads the poster and puts it on this slot's mesh. Renders nothing. On failure
+ * the mesh keeps its canvas material, and the warning is logged once per URL.
+ */
+function SlotPoster({ mesh, url, boothId }: SlotPosterProps): null {
+  useEffect(() => {
+    if (!url || typeof window === 'undefined') {
+      return;
+    }
+
+    let cancelled = false;
+    let loaded: THREE.Texture | null = null;
+    let restore: (() => void) | null = null;
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+
+    loader.load(
+      url,
+      (tex) => {
+        if (cancelled) {
+          disposeTexture(tex);
+          return;
+        }
+        const image = tex.image as { width?: number; height?: number } | undefined;
+        const imageAspect =
+          image?.width && image?.height ? image.width / image.height : POSTER_FRAME_ASPECT;
+        configurePosterTexture(tex, imageAspect);
+        loaded = tex;
+        restore = applyPosterTexture(mesh, tex, boothId);
+      },
+      undefined,
+      () => {
+        if (!warnedPosterUrls.has(url)) {
+          warnedPosterUrls.add(url);
+          console.warn(`[poster] gagal memuat gambar: ${url}`);
+        }
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      restore?.();
+      disposeTexture(loaded);
+    };
+  }, [mesh, url, boothId]);
+
+  return null;
+}
+
 /**
  * One booth on its Layout C slot. Loads the model only in the active zone, so
  * distant booths hold no GPU resources. The model is wrapped in its own error
@@ -81,6 +144,7 @@ export function BoothSlot({
   booth,
   slotIndex,
   anchor,
+  posterMesh,
   zone,
 }: BoothSlotProps): React.JSX.Element | null {
   const wasActiveRef = useRef(false);
@@ -122,6 +186,13 @@ export function BoothSlot({
             />
           </Suspense>
         </BoothErrorBoundary>
+      )}
+      {posterMesh && (
+        <SlotPoster
+          mesh={posterMesh}
+          url={booth.poster_url}
+          boothId={booth.id}
+        />
       )}
     </group>
   );
