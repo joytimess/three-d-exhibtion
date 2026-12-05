@@ -12,38 +12,13 @@ import {
   detectDeviceCapabilities,
   type DeviceCapabilities,
 } from '@/lib/vr/deviceCheck';
-import {
-  requestAppFullscreen,
-  requestGyroscopePermission,
-} from '@/lib/vr/sensors';
+import { enterExperience } from '@/lib/vr/enterExperience';
 import { useMultiplayerStore } from '@/stores/multiplayerStore';
 import { useVrStore } from '@/stores/vrStore';
 
 export interface InspectDevicesScreenProps {
   initialNickname?: string;
   onEnter?: (mode: 'non-vr' | 'vr', nickname: string) => void;
-}
-
-function createLocalPlayerId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `guest-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function syncIdentityToMultiplayer(
-  nickname: string,
-  avatarPreset: AvatarPresetId
-): void {
-  const mp = useMultiplayerStore.getState();
-  const id = mp.localPlayer?.id ?? createLocalPlayerId();
-  mp.setLocalPlayer({
-    id,
-    nickname,
-    avatarPreset,
-    state: 'idle',
-    seatId: null,
-  });
 }
 
 export function InspectDevicesScreen({
@@ -68,10 +43,6 @@ export function InspectDevicesScreen({
   const [isRequestingVr, setIsRequestingVr] = useState(false);
 
   const fallbackNotice = useVrStore((s) => s.fallbackNotice);
-  const enterNonVr = useVrStore((s) => s.enterNonVr);
-  const enterVr = useVrStore((s) => s.enterVr);
-  const fallbackToNonVr = useVrStore((s) => s.fallbackToNonVr);
-  const setGyroPermission = useVrStore((s) => s.setGyroPermission);
 
   useEffect(() => {
     setCapabilities(detectDeviceCapabilities());
@@ -87,45 +58,29 @@ export function InspectDevicesScreen({
       return;
     }
     const resolvedNickname = sanitizeNickname(nicknameInput, 'Tamu');
-    syncIdentityToMultiplayer(resolvedNickname, selectedPreset);
-    enterNonVr(resolvedNickname);
+    void enterExperience('non-vr', {
+      nickname: resolvedNickname,
+      avatarPreset: selectedPreset,
+    });
     onEnter?.('non-vr', resolvedNickname);
   };
 
-  const handleEnterVr = async () => {
+  const handleEnterVr = () => {
     if (!webglReady || isRequestingVr) {
       return;
     }
-
-    // MUST invoke requestGyroscopePermission synchronously in the click call stack
-    // before any await or state delay so iOS Safari preserves user-gesture activation.
-    const permissionPromise = requestGyroscopePermission();
+    const resolvedNickname = sanitizeNickname(nicknameInput, 'Tamu');
+    // enterExperience requests gyroscope permission synchronously in this click stack.
+    const entering = enterExperience('vr', {
+      nickname: resolvedNickname,
+      avatarPreset: selectedPreset,
+    });
     setIsRequestingVr(true);
-
-    try {
-      const permission = await permissionPromise;
-      const resolvedNickname = sanitizeNickname(nicknameInput, 'Tamu');
-      setGyroPermission(permission);
-      syncIdentityToMultiplayer(resolvedNickname, selectedPreset);
-
-      if (permission === 'granted') {
-        if (typeof document !== 'undefined' && document.documentElement) {
-          await requestAppFullscreen(document.documentElement);
-        }
-        enterVr(resolvedNickname);
-        onEnter?.('vr', resolvedNickname);
-        return;
-      }
-
-      const reason =
-        permission === 'denied'
-          ? 'Izin sensor gerak ditolak — beralih ke Mode Non-VR'
-          : 'Sensor gyroscope tidak tersedia — beralih ke Mode Non-VR';
-      fallbackToNonVr(reason, resolvedNickname);
-      onEnter?.('non-vr', resolvedNickname);
-    } finally {
-      setIsRequestingVr(false);
-    }
+    void entering
+      .then((enteredMode) => {
+        onEnter?.(enteredMode, resolvedNickname);
+      })
+      .finally(() => setIsRequestingVr(false));
   };
 
   return (
