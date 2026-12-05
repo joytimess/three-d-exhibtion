@@ -96,6 +96,7 @@ import { Inspect3DModal } from './Inspect3DModal';
 import { InspectDevicesScreen } from './InspectDevicesScreen';
 import { LobbyDirectoryBoard } from './LobbyDirectoryBoard';
 import { NoticeToast } from './NoticeToast';
+import { BotSwarmDriver } from './BotSwarmDriver';
 import { PosterInspectModal } from './PosterInspectModal';
 import { PreTourLoader } from './PreTourLoader';
 import { ReadinessPill } from './ReadinessPill';
@@ -962,6 +963,7 @@ export function ExhibitionExperience({
           <Inspect3DModal />
         </>
       )}
+      <BotSwarmDriver />
     </main>
   );
 }
