@@ -4,6 +4,7 @@ import {
   getCameraSegmentIndex,
 } from '@/lib/three/layout';
 import type { SlotAnchor, WalkBounds } from '@/lib/three/layoutC';
+import type { LayoutCRegistry } from '@/lib/three/layoutCRegistry';
 import type { BoothWithCategory } from '@/types/database';
 
 export type InspectionModalMode = 'none' | 'poster' | 'inspect3d';
@@ -25,8 +26,14 @@ export interface ExhibitionState {
   inspectRpm: number;
   isPlaying: boolean;
   cameraReturnPose: CameraPose | null;
+  /** Typed node registry of museum_layout_c; null until loaded or after unmount. */
+  layoutRegistry: LayoutCRegistry | null;
+  /** Exact contract node names missing from the loaded museum GLB. */
+  layoutContractMissing: string[];
   setBooths: (booths: BoothWithCategory[]) => void;
   setLayoutAnchors: (slots: SlotAnchor[], bounds: WalkBounds) => void;
+  setLayoutRegistry: (registry: LayoutCRegistry | null) => void;
+  setLayoutContractMissing: (missing: string[]) => void;
   updateCameraZ: (cameraZ: number) => void;
   openPoster: (boothId: string, returnPose: CameraPose) => void;
   openInspect3D: (boothId: string, returnPose: CameraPose) => void;
@@ -56,6 +63,16 @@ export const useExhibitionStore = create<ExhibitionState>((set, get) => ({
   inspectRpm: 0,
   isPlaying: false,
   cameraReturnPose: null,
+  layoutRegistry: null,
+  layoutContractMissing: [],
+
+  setLayoutRegistry: (registry) => {
+    set({ layoutRegistry: registry });
+  },
+
+  setLayoutContractMissing: (missing) => {
+    set({ layoutContractMissing: missing });
+  },
 
   setBooths: (booths) => {
     const segmentCount = calculateSegmentCount(computeRequiredCapacity(booths));
