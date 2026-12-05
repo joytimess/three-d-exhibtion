@@ -158,6 +158,7 @@ describe('Task 5: 3D Billboard Bubble Chat (CanvasTexture + Auto-Dispose) & 2D C
         React.createElement(ChatHud2D, {
           onSendChat,
           onStandUp,
+          defaultCollapsed: false,
         })
       );
 

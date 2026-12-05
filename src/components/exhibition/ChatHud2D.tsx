@@ -10,6 +10,7 @@ import { useMultiplayerStore } from '@/stores/multiplayerStore';
 export interface ChatHud2DProps {
   onSendChat: (text: string) => boolean;
   onStandUp?: () => void;
+  defaultCollapsed?: boolean;
 }
 
 const STATUS_LABELS: Record<string, { label: string; dotClass: string }> = {
@@ -22,6 +23,7 @@ const STATUS_LABELS: Record<string, { label: string; dotClass: string }> = {
 export function ChatHud2D({
   onSendChat,
   onStandUp,
+  defaultCollapsed = true,
 }: ChatHud2DProps): React.JSX.Element {
   const roomId = useMultiplayerStore((s) => s.roomId);
   const connectionStatus = useMultiplayerStore((s) => s.connectionStatus);
@@ -31,7 +33,8 @@ export function ChatHud2D({
 
   const [draft, setDraft] = useState('');
   const [isCoolingDown, setIsCoolingDown] = useState(false);
-  const [isLogOpen, setIsLogOpen] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(!defaultCollapsed);
+  const [seenCount, setSeenCount] = useState(chatLog.length);
   const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const logEndRef = useRef<HTMLDivElement>(null);
 
@@ -45,11 +48,18 @@ export function ChatHud2D({
   }, []);
 
   useEffect(() => {
-    if (isLogOpen && logEndRef.current && typeof logEndRef.current.scrollIntoView === 'function') {
-      logEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (isExpanded) {
+      setSeenCount(chatLog.length);
+      if (
+        logEndRef.current &&
+        typeof logEndRef.current.scrollIntoView === 'function'
+      ) {
+        logEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      }
     }
-  }, [chatLog.length, isLogOpen]);
+  }, [chatLog.length, isExpanded]);
 
+  const unreadCount = isExpanded ? 0 : Math.max(0, chatLog.length - seenCount);
   const playerCount = remotePlayerIds.length + (localPlayer ? 1 : 0);
   const isSitting = localPlayer?.state === 'sitting';
   const statusInfo =
@@ -86,47 +96,65 @@ export function ChatHud2D({
   return (
     <aside
       aria-label="Multiplayer & Chat HUD"
-      className="pointer-events-none fixed bottom-14 left-4 z-20 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"
+      className="pointer-events-none fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 right-4 z-20 flex flex-col items-start gap-2 sm:right-auto sm:w-80"
     >
       {/* Stand-up button when seated on Seat_XX */}
       {isSitting && (
-        <div className="pointer-events-auto flex items-center justify-between rounded-xl border border-line bg-surface/95 px-3 py-2 shadow-sm backdrop-blur-md">
+        <div className="pointer-events-auto flex w-full items-center justify-between rounded-xl border border-line bg-surface/95 px-3 py-2 shadow-sm backdrop-blur-md">
           <span className="text-xs font-medium text-ink">
             Duduk di {localPlayer?.seatId ?? 'Sofa'}
           </span>
           <button
             type="button"
             onClick={onStandUp}
-            className="rounded-lg bg-ink px-3 py-1 text-xs font-semibold text-canvas transition hover:bg-ink-soft"
+            className="min-h-[36px] rounded-lg bg-ink px-3 py-1 text-xs font-semibold text-canvas transition hover:bg-ink-soft"
           >
             Berdiri
           </button>
         </div>
       )}
 
-      {/* Room & Online Presence Pill */}
-      <div className="pointer-events-auto flex items-center justify-between rounded-xl border border-line bg-surface/95 px-3 py-1.5 text-xs text-ink-soft shadow-sm backdrop-blur-md">
-        <div className="flex items-center gap-2">
+      {!isExpanded ? (
+        <button
+          type="button"
+          onClick={() => setIsExpanded(true)}
+          className="pointer-events-auto inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-surface/95 px-4 py-2 text-xs font-semibold text-ink shadow-md backdrop-blur-md transition hover:border-ink"
+        >
           <span
             className={`inline-block h-2 w-2 rounded-full ${statusInfo.dotClass}`}
             aria-hidden="true"
           />
-          <span className="font-mono font-semibold text-ink">{roomId}</span>
-          <span className="text-line">•</span>
-          <span>{playerCount} pemain</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setIsLogOpen((prev) => !prev)}
-          className="font-mono text-[11px] font-bold text-ink underline-offset-2 hover:underline"
-        >
-          {isLogOpen ? 'Sembunyikan' : 'Chat Log'}
+          <span>Chat</span>
+          <span className="font-mono text-[11px] text-ink-soft">
+            ({playerCount})
+          </span>
+          {unreadCount > 0 && (
+            <span className="rounded-full bg-accent px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink">
+              {unreadCount}
+            </span>
+          )}
         </button>
-      </div>
+      ) : (
+        <div className="pointer-events-auto flex w-full flex-col gap-2 rounded-xl border border-line bg-surface/95 p-3 shadow-lg backdrop-blur-md">
+          <div className="flex items-center justify-between border-b border-line pb-2 text-xs text-ink-soft">
+            <div className="flex items-center gap-2">
+              <span
+                className={`inline-block h-2 w-2 rounded-full ${statusInfo.dotClass}`}
+                aria-hidden="true"
+              />
+              <span className="font-mono font-semibold text-ink">{roomId}</span>
+              <span className="text-line">•</span>
+              <span>{playerCount} pemain</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsExpanded(false)}
+              className="font-mono text-[11px] font-bold text-ink underline-offset-2 hover:underline"
+            >
+              Sembunyikan
+            </button>
+          </div>
 
-      {/* 2D Chat Log & Input */}
-      {isLogOpen && (
-        <div className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-line bg-surface/95 p-3 shadow-lg backdrop-blur-md">
           <div
             role="log"
             aria-live="polite"
@@ -163,12 +191,12 @@ export function ChatHud2D({
                 }
                 placeholder="Tulis pesan bubble chat..."
                 aria-label="Tulis pesan chat"
-                className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-soft/50 focus:border-ink focus:outline-none"
+                className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-soft/50 focus:border-ink focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={isCoolingDown || draft.trim().length === 0}
-                className="rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-canvas transition hover:bg-ink-soft disabled:cursor-not-allowed disabled:bg-muted disabled:text-ink-soft/50"
+                className="min-h-[40px] rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-canvas transition hover:bg-ink-soft disabled:cursor-not-allowed disabled:bg-muted disabled:text-ink-soft/50"
               >
                 {isCoolingDown ? 'Tunggu...' : 'Kirim'}
               </button>

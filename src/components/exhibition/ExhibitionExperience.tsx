@@ -1,7 +1,6 @@
 'use client';
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import {
@@ -60,6 +59,8 @@ import { usePreTourStore } from '@/stores/preTourStore';
 import { useVrStore } from '@/stores/vrStore';
 import type { BoothWithCategory, Category } from '@/types/database';
 import { ChatHud2D } from './ChatHud2D';
+import { ExhibitionHud } from './ExhibitionHud';
+import { HintToast } from './HintToast';
 import { Inspect3DModal } from './Inspect3DModal';
 import { InspectDevicesScreen } from './InspectDevicesScreen';
 import { LobbyDirectoryBoard } from './LobbyDirectoryBoard';
@@ -771,44 +772,17 @@ export function ExhibitionExperience({
       {/* Non-VR 2D Overlays — STRICTLY suppressed when vrMode === 'vr' so nothing leaks over StereoEffect */}
       {isTourReady && !isVrMode && (
         <>
-          <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-4 p-4">
-            <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-line bg-surface/90 px-4 py-2 shadow-sm backdrop-blur-md">
-              <Link
-                href="/"
-                className="font-display text-base font-bold uppercase tracking-tight text-ink hover:text-ink-soft"
-              >
-                3D Exhibition
-              </Link>
-              <span className="h-4 w-px bg-line" />
-              <span className="font-mono text-xs text-ink-soft">
-                Segmen {cameraSegment + 1}/{segmentCount} • {booths.length}{' '}
-                Karya
-              </span>
-            </div>
+          <ExhibitionHud
+            worksCount={booths.length}
+            onToggleDirectory={() => setIsDirectoryOpen((prev) => !prev)}
+            isDirectoryOpen={isDirectoryOpen}
+            onChangeMode={exitToSelect}
+            readiness={null}
+          />
 
-            <nav className="pointer-events-auto flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsDirectoryOpen((prev) => !prev)}
-                className="rounded-lg border border-ink bg-accent px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-accent-hover"
-              >
-                {isDirectoryOpen ? 'Tutup Direktori' : 'Direktori Karya'}
-              </button>
-              <button
-                type="button"
-                onClick={exitToSelect}
-                className="rounded-lg border border-line bg-surface/90 px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-ink"
-              >
-                Ganti Mode / VR
-              </button>
-              <Link
-                href="/dashboard"
-                className="rounded-lg border border-line bg-surface/90 px-3 py-1.5 text-xs font-medium text-ink-soft transition hover:border-ink hover:text-ink"
-              >
-                Dashboard
-              </Link>
-            </nav>
-          </header>
+          {activeModal === 'none' && (
+            <HintToast message="Klik lantai untuk berjalan • Klik sofa untuk duduk • Seret untuk menoleh • Klik poster/3D untuk inspeksi" />
+          )}
 
           {fallbackNotice && (
             <div
@@ -830,6 +804,7 @@ export function ExhibitionExperience({
             <div className="pointer-events-none fixed right-4 top-20 z-30 w-[calc(100vw-2rem)] max-w-sm">
               <LobbyDirectoryBoard
                 booths={booths}
+                categories={categories}
                 onTeleportToBooth={handleTeleportToBooth}
                 onClose={() => setIsDirectoryOpen(false)}
               />
@@ -841,13 +816,6 @@ export function ExhibitionExperience({
               onSendChat={handleSendChat}
               onStandUp={handleStandUpButton}
             />
-          )}
-
-          {activeModal === 'none' && (
-            <div className="pointer-events-none fixed bottom-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-line bg-surface/90 px-4 py-1.5 text-xs text-ink-soft shadow-sm backdrop-blur-md">
-              Klik lantai / lingkaran biru untuk berjalan • Klik sofa untuk
-              duduk • Seret untuk menoleh • Klik poster/3D untuk inspeksi
-            </div>
           )}
 
           <PosterInspectModal />
