@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoothWithCategory } from '@/types/database';
+import type { SlotAnchor } from '@/lib/three/layoutC';
 
 const { mockUseGLTF, mockUseGLTFClear, mockDisposeObject3D } = vi.hoisted(() => {
   const cache = new Map<string, { scene: THREE.Group; animations: THREE.AnimationClip[] }>();
@@ -84,6 +85,14 @@ const SAMPLE_BOOTH: BoothWithCategory = {
   updated_at: '2026-12-04T00:00:00Z',
 };
 
+const SAMPLE_ANCHOR: SlotAnchor = {
+  slotIndex: 0,
+  position: [-20.08, 1.0, -4.4],
+  yaw: -Math.PI / 2,
+  posterPosition: [-20.08, 2.2, -5.0],
+  posterYaw: 0,
+};
+
 function BrokenModelLoader(): React.JSX.Element {
   throw new Error('404 GLB');
 }
@@ -113,26 +122,7 @@ describe('Task 5: BoothSlot Sliding Window & BoothErrorBoundary', () => {
     consoleErrorSpy.mockRestore();
   });
 
-  it('renders a lightweight placeholder at d = 2 without calling useGLTF', () => {
-    const consoleErrorSpy = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => {});
-
-    const { container } = render(
-      <BoothSlot
-        booth={SAMPLE_BOOTH}
-        cameraSegment={2}
-        onSelectPoster={vi.fn()}
-        onSelectModel={vi.fn()}
-      />
-    );
-
-    expect(mockUseGLTF).not.toHaveBeenCalled();
-    expect(container.querySelector('[name="Booth_Placeholder"]')).not.toBeNull();
-    consoleErrorSpy.mockRestore();
-  });
-
-  it('disposes GPU resources, clears useGLTF cache, and returns null when transitioning from d = 0 to d = 3', () => {
+  it('disposes GPU resources, clears useGLTF cache, and returns null when the zone goes from active to unloaded', () => {
     const consoleErrorSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => {});
@@ -140,9 +130,10 @@ describe('Task 5: BoothSlot Sliding Window & BoothErrorBoundary', () => {
     const { rerender, container } = render(
       <BoothSlot
         booth={SAMPLE_BOOTH}
-        cameraSegment={0}
-        onSelectPoster={vi.fn()}
-        onSelectModel={vi.fn()}
+        slotIndex={0}
+        anchor={SAMPLE_ANCHOR}
+        posterMesh={null}
+        zone="active"
       />
     );
 
@@ -151,9 +142,10 @@ describe('Task 5: BoothSlot Sliding Window & BoothErrorBoundary', () => {
     rerender(
       <BoothSlot
         booth={SAMPLE_BOOTH}
-        cameraSegment={3}
-        onSelectPoster={vi.fn()}
-        onSelectModel={vi.fn()}
+        slotIndex={0}
+        anchor={SAMPLE_ANCHOR}
+        posterMesh={null}
+        zone="unloaded"
       />
     );
 

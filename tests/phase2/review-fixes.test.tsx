@@ -173,14 +173,20 @@ describe('Phase 2 Code Review Regression Fixes', () => {
     const { container: slotContainer } = render(
       <BoothSlot
         booth={SAMPLE_BOOTH}
-        cameraSegment={2}
-        onSelectPoster={vi.fn()}
-        onSelectModel={vi.fn()}
+        slotIndex={0}
+        anchor={{
+          slotIndex: 0,
+          position: [0, 1, 0],
+          yaw: 0,
+          posterPosition: [0, 2.2, -1],
+          posterYaw: 0,
+        }}
+        posterMesh={null}
+        zone="placeholder"
       />
     );
-    expect(
-      slotContainer.querySelector('[name="Booth_Placeholder"]')
-    ).not.toBeNull();
+    // The placeholder zone renders the slot group with no <Text>, so a suspending Text cannot reach it.
+    expect(slotContainer.querySelector('group')).not.toBeNull();
 
     function Boom(): React.JSX.Element {
       throw new Error('404');

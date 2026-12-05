@@ -208,7 +208,7 @@ export function ExhibitionExperience({
     }
   }, [slotMapping]);
   const segmentCount = useExhibitionStore((s) => s.segmentCount);
-  const cameraSegment = useExhibitionStore((s) => s.cameraSegment);
+  const layoutRegistry = useExhibitionStore((s) => s.layoutRegistry);
   const slotAnchors = useExhibitionStore((s) => s.slotAnchors);
   const activeModal = useExhibitionStore((s) => s.activeModal);
   const setBooths = useExhibitionStore((s) => s.setBooths);
@@ -864,19 +864,20 @@ export function ExhibitionExperience({
         <Suspense fallback={null}>
           <LayoutCArchitecture />
         </Suspense>
-        {slotMapping.slots.map((booth, slotIndex) =>
-          booth ? (
+        {slotMapping.slots.map((booth, slotIndex) => {
+          const anchor = anchorBySlot.get(slotIndex);
+          if (!booth || !anchor) return null;
+          return (
             <BoothSlot
               key={booth.id}
               booth={booth}
-              anchor={anchorBySlot.get(slotIndex)}
+              slotIndex={slotIndex}
+              anchor={anchor}
+              posterMesh={layoutRegistry?.slotPosters[slotIndex] ?? null}
               zone={boothZones[booth.id] ?? 'unloaded'}
-              cameraSegment={cameraSegment}
-              onSelectPoster={handleSelectPoster}
-              onSelectModel={handleSelectModel}
             />
-          ) : null
-        )}
+          );
+        })}
         <RemoteAvatarsLayer />
         <FootprintMarker />
         {onlineSeat && (
