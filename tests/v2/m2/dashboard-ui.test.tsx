@@ -12,6 +12,8 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mockRefresh, push: vi.fn() }),
 }));
 
+import { toast } from 'react-toastify';
+import { ToastHost } from '@/components/ui/ToastHost';
 import { DashboardWorkspace } from '@/components/dashboard/DashboardWorkspace';
 
 const CATEGORIES: Category[] = [
@@ -57,6 +59,7 @@ describe('DashboardWorkspace UI', () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    toast.dismiss();
   });
 
   it('renders 4 counters with slot capacity', () => {
@@ -89,9 +92,14 @@ describe('DashboardWorkspace UI', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: /Karya A/i }));
+    await user.click(screen.getByRole('button', { name: /Detail Karya A/i }));
     const dialog = screen.getByRole('dialog');
     await user.click(within(dialog).getByRole('switch'));
+
+    // Going live asks for confirmation first; nothing is sent until confirmed.
+    const confirm = screen.getByRole('alertdialog');
+    expect(fetchMock).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole('button', { name: 'Ya, Tayangkan' }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -102,12 +110,10 @@ describe('DashboardWorkspace UI', () => {
     });
   });
 
-  it('failed toggle reverts and shows danger banner', async () => {
+  it('cancelling the publish confirmation keeps the work as draft', async () => {
     const user = userEvent.setup();
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      json: async () => ({ error: 'Gagal menyimpan status.' }),
-    }) as unknown as typeof fetch;
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     render(
       <DashboardWorkspace
@@ -117,8 +123,38 @@ describe('DashboardWorkspace UI', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: /Karya A/i }));
+    await user.click(screen.getByRole('button', { name: /Detail Karya A/i }));
     await user.click(within(screen.getByRole('dialog')).getByRole('switch'));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Batal' })
+    );
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId('counter-published')).toHaveTextContent('1');
+  });
+
+  it('failed toggle reverts and shows an error toast', async () => {
+    const user = userEvent.setup();
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: 'Gagal menyimpan status.' }),
+    }) as unknown as typeof fetch;
+
+    render(
+      <>
+        <DashboardWorkspace
+          initialBooths={[draftA, pubB]}
+          categories={CATEGORIES}
+          adminName="Kurator"
+        />
+        <ToastHost />
+      </>
+    );
+
+    await user.click(screen.getByRole('button', { name: /Detail Karya A/i }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('switch'));
+    await user.click(screen.getByRole('button', { name: 'Ya, Tayangkan' }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Gagal menyimpan status.');
@@ -137,17 +173,30 @@ describe('DashboardWorkspace UI', () => {
     );
 
     // Open draft first -> no Lihat di 3D link
-    await user.click(screen.getByRole('button', { name: /Karya A/i }));
+    await user.click(screen.getByRole('button', { name: /Detail Karya A/i }));
     expect(within(screen.getByRole('dialog')).queryByRole('link', { name: 'Lihat di 3D' })).toBeNull();
     await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     // Filter by Zoetrope
     await user.selectOptions(screen.getByLabelText('Filter Kategori'), 'cat-2');
-    expect(screen.queryByRole('button', { name: /Karya A/i })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Karya B/i }));
+    expect(screen.queryByRole('button', { name: /Detail Karya A/i })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Detail Karya B/i }));
     expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Lihat di 3D' })).toHaveAttribute(
       'href',
       '/exhibition?booth=b'
     );
+  });
+
+  it('lists an "Aksi" column with a Detail button per row', () => {
+    render(
+      <DashboardWorkspace
+        initialBooths={[draftA, pubB]}
+        categories={CATEGORIES}
+        adminName="Kurator"
+      />
+    );
+    expect(screen.getByText('Aksi')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Detail Karya/ })).toHaveLength(2);
   });
 });

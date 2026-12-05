@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { formatSlotLabel } from '@/lib/dashboard/workspace';
 import type { BoothWithCategory } from '@/types/database';
 
@@ -57,13 +58,14 @@ export function WorksTable({
 
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-      <div className="hidden grid-cols-[64px_1fr_170px_96px_110px_110px] items-center gap-4 border-b border-line bg-muted px-4 py-2.5 font-mono text-[11px] font-bold uppercase tracking-wider text-ink-soft md:grid">
+      <div className="hidden grid-cols-[64px_1fr_170px_96px_110px_110px_88px] items-center gap-4 border-b border-line bg-muted px-4 py-2.5 font-mono text-[11px] font-bold uppercase tracking-wider text-ink-soft md:grid">
         <span>Poster</span>
         <span>Judul Karya</span>
         <span>Kategori</span>
         <span>Slot</span>
         <span>Status</span>
         <span className="text-right">Diperbarui</span>
+        <span className="text-right">Aksi</span>
       </div>
 
       <ul className="divide-y divide-line">
@@ -71,10 +73,8 @@ export function WorksTable({
           const isSelected = selectedId === booth.id;
           return (
             <li key={booth.id}>
-              <button
-                type="button"
-                onClick={(e) => onSelect(booth.id, e.currentTarget)}
-                className={`grid w-full grid-cols-[56px_1fr] items-center gap-3 px-4 py-3 text-left transition hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent md:grid-cols-[64px_1fr_170px_96px_110px_110px] md:gap-4 ${
+              <div
+                className={`grid w-full grid-cols-[56px_1fr_auto] items-center gap-3 px-4 py-3 text-left transition hover:bg-canvas md:grid-cols-[64px_1fr_170px_96px_110px_110px_88px] md:gap-4 ${
                   isSelected ? 'bg-accent/20' : 'bg-surface'
                 }`}
               >
@@ -121,7 +121,19 @@ export function WorksTable({
                 <div className="hidden text-right font-mono text-xs text-ink-soft md:block">
                   {formatDate(booth.updated_at)}
                 </div>
-              </button>
+
+                <div className="flex justify-end">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-label={`Detail ${booth.title}`}
+                    aria-haspopup="dialog"
+                    onClick={(e) => onSelect(booth.id, e.currentTarget)}
+                  >
+                    Detail
+                  </Button>
+                </div>
+              </div>
             </li>
           );
         })}

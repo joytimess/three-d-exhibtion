@@ -31,3 +31,96 @@ body {
   color: #18171F;
   font-family: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 }
+
+/* ── Motion (animate.css) ─────────────────────────────────────────────── */
+.app-anim,
+.Toastify .Toastify--animate {
+  animation-duration: 0.45s;
+  animation-timing-function: ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-anim,
+  .Toastify .Toastify--animate {
+    animation-duration: 1ms !important;
+  }
+}
+
+/* ── Toast (react-toastify) in the project design system ──────────────── */
+.Toastify__toast-container {
+  --toastify-toast-width: 360px;
+  width: min(360px, calc(100vw - 24px));
+  padding: 0;
+}
+
+.Toastify .app-toast {
+  min-height: 0;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-line);
+  border-left-width: 5px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  box-shadow: 0 10px 30px -12px rgba(24, 23, 31, 0.35);
+  align-items: flex-start;
+}
+
+.Toastify .app-toast.Toastify__toast--success { border-left-color: var(--color-success); }
+.Toastify .app-toast.Toastify__toast--error { border-left-color: var(--color-danger); }
+.Toastify .app-toast.Toastify__toast--warning { border-left-color: var(--color-warning); }
+.Toastify .app-toast.Toastify__toast--info { border-left-color: var(--color-info); }
+
+.Toastify .app-toast .Toastify__toast-body {
+  margin: 0;
+  padding: 0;
+  align-items: flex-start;
+}
+
+.app-toast__title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+.app-toast__message {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--color-ink);
+}
+
+.Toastify .app-toast__close {
+  align-self: flex-start;
+  margin-left: 10px;
+  padding: 3px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.Toastify .app-toast__close:hover {
+  border-color: var(--color-ink);
+  color: var(--color-ink);
+}
+
+.Toastify .app-toast__progress {
+  height: 3px;
+  opacity: 1;
+  background: var(--color-ink);
+}
+
+.Toastify .Toastify__toast--success .app-toast__progress { background: var(--color-success); }
+.Toastify .Toastify__toast--error .app-toast__progress { background: var(--color-danger); }
+.Toastify .Toastify__toast--warning .app-toast__progress { background: var(--color-warning); }
+.Toastify .Toastify__toast--info .app-toast__progress { background: var(--color-info); }

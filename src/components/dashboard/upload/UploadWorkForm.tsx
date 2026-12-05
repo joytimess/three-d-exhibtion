@@ -7,13 +7,16 @@ import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Switch } from '@/components/ui/Switch';
-import { formatSlotLabel, getFreeSlots } from '@/lib/dashboard/workspace';
+import { SlotPicker } from '@/components/dashboard/SlotPicker';
+import { buildSlotOptions } from '@/lib/exhibition/slotMap';
 import {
   rollbackClientUploads,
   uploadBoothAssets,
   uploadSingleBoothAsset,
 } from '@/lib/supabase/booths';
+import { notify } from '@/lib/ui/notify';
 import { disposeObject3D } from '@/lib/three/dispose';
 import { createConfiguredGltfLoader } from '@/lib/three/gltfLoader';
 import {
@@ -90,11 +93,12 @@ export function UploadWorkForm({
 }: UploadWorkFormProps): React.JSX.Element {
   const router = useRouter();
   const isEditMode = Boolean(editBooth);
-  const freeSlots = useMemo(
-    () => getFreeSlots(booths, editBooth?.id),
+  const slotOptions = useMemo(
+    () => buildSlotOptions(booths, editBooth?.id),
     [booths, editBooth?.id]
   );
-  const noSlotsAvailable = freeSlots.length === 0;
+  const firstFreeSlot = slotOptions.find((o) => o.selectable);
+  const noSlotsAvailable = firstFreeSlot === undefined;
 
   const [title, setTitle] = useState(editBooth?.title ?? '');
   const [description, setDescription] = useState(editBooth?.description ?? '');
@@ -102,8 +106,8 @@ export function UploadWorkForm({
   const [slotIndex, setSlotIndex] = useState<string>(
     editBooth
       ? String(editBooth.slot_index)
-      : freeSlots.length > 0
-        ? String(freeSlots[0])
+      : firstFreeSlot
+        ? String(firstFreeSlot.index)
         : ''
   );
   const [interactionType, setInteractionType] = useState<InteractionType>(
@@ -134,7 +138,7 @@ export function UploadWorkForm({
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<BoothField, string>>
   >({});
-  const [topError, setTopError] = useState<string | null>(null);
+  const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const modelBlobRef = useRef<string | null>(null);
@@ -306,8 +310,6 @@ export function UploadWorkForm({
     event.preventDefault();
     if (isSubmitting || noSlotsAvailable) return;
 
-    setTopError(null);
-
     const categoryIds = new Set(categories.map((c) => c.id));
     const validation = validateBoothPayload(
       {
@@ -337,6 +339,7 @@ export function UploadWorkForm({
     if (!validation.ok) {
       setFieldErrors(validation.errors);
       focusFirstInvalid(validation.errors);
+      notify.error('Periksa kembali isian yang ditandai pada formulir.', 'Formulir belum lengkap');
       return;
     }
 
@@ -401,13 +404,24 @@ export function UploadWorkForm({
         if (data.errors && Object.keys(data.errors).length > 0) {
           setFieldErrors(data.errors);
           focusFirstInvalid(data.errors);
+          notify.error(
+            Object.values(data.errors)[0] ??
+              'Periksa kembali isian yang ditandai pada formulir.'
+          );
         } else {
-          setTopError(data.error || 'Gagal menyimpan karya.');
+          notify.error(data.error || 'Gagal menyimpan karya.');
         }
         return;
       }
 
       const savedId = data.booth?.id ?? editBooth?.id ?? '';
+      notify.success(
+        isEditMode
+          ? `Karya "${title.trim()}" berhasil diperbarui.`
+          : status === 'published'
+            ? `Karya "${title.trim()}" berhasil diunggah dan ditayangkan.`
+            : `Karya "${title.trim()}" berhasil disimpan sebagai Draft.`
+      );
       router.push(
         isEditMode
           ? `/dashboard?updated=${encodeURIComponent(savedId)}`
@@ -418,7 +432,7 @@ export function UploadWorkForm({
       if (uploadedPaths.length > 0) {
         await rollbackClientUploads(uploadedPaths);
       }
-      setTopError(
+      notify.error(
         err instanceof Error
           ? err.message
           : 'Gagal terhubung ke server. Perubahan dibatalkan.'
@@ -456,12 +470,6 @@ export function UploadWorkForm({
       {noSlotsAvailable && (
         <Banner tone="warning">
           Semua 32 slot terpakai. Hapus atau pindahkan karya terlebih dahulu.
-        </Banner>
-      )}
-
-      {topError && (
-        <Banner tone="danger" onDismiss={() => setTopError(null)}>
-          {topError}
         </Banner>
       )}
 
@@ -558,23 +566,17 @@ export function UploadWorkForm({
               >
                 Slot Pameran
               </label>
-              <select
+              <SlotPicker
                 id="work-slot"
                 value={slotIndex}
+                options={slotOptions}
                 disabled={noSlotsAvailable}
-                aria-invalid={fieldErrors.slot_index ? 'true' : undefined}
-                onChange={(e) => {
-                  setSlotIndex(e.target.value);
+                invalid={Boolean(fieldErrors.slot_index)}
+                onChange={(next) => {
+                  setSlotIndex(next);
                   clearError('slot_index');
                 }}
-                className="mt-1.5 min-h-[42px] w-full rounded-lg border border-line bg-canvas px-3 font-mono text-sm text-ink focus:border-ink focus:outline-none focus:ring-2 focus:ring-accent"
-              >
-                {freeSlots.map((idx) => (
-                  <option key={idx} value={String(idx)}>
-                    {formatSlotLabel(idx)}
-                  </option>
-                ))}
-              </select>
+              />
               {fieldErrors.slot_index && (
                 <p role="alert" className="mt-1 text-xs font-medium text-danger">
                   {fieldErrors.slot_index}
@@ -702,7 +704,13 @@ export function UploadWorkForm({
             <Switch
               id="work-status-switch"
               checked={status === 'published'}
-              onChange={(checked) => setStatus(checked ? 'published' : 'draft')}
+              onChange={(checked) => {
+                if (checked) {
+                  setConfirmPublishOpen(true);
+                } else {
+                  setStatus('draft');
+                }
+              }}
               labelOff="Draft"
               labelOn="Tayang"
             />
@@ -787,6 +795,23 @@ export function UploadWorkForm({
           />
         </div>
       </form>
+
+      {confirmPublishOpen && (
+        <ConfirmDialog
+          eyebrow="Konfirmasi Publikasi"
+          title="Tayangkan karya?"
+          confirmLabel="Ya, Tayangkan"
+          onCancel={() => setConfirmPublishOpen(false)}
+          onConfirm={() => {
+            setStatus('published');
+            setConfirmPublishOpen(false);
+          }}
+        >
+          Karya berstatus Tayang akan langsung terlihat oleh pengunjung di
+          galeri 3D setelah disimpan. Anda tetap bisa mengembalikannya ke Draft
+          kapan saja.
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Switch } from '@/components/ui/Switch';
 import { formatSlotLabel } from '@/lib/dashboard/workspace';
 import type { BoothStatus, BoothWithCategory, Category } from '@/types/database';
@@ -26,20 +27,50 @@ export function WorkDetailDrawer({
   onDelete,
 }: WorkDetailDrawerProps): React.JSX.Element {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingPublish, setConfirmingPublish] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const closedRef = useRef(false);
 
   useEffect(() => {
     setConfirmingDelete(false);
+    setConfirmingPublish(false);
   }, [booth.id]);
+
+  /** Plays the exit animation, then tells the parent to unmount the drawer. */
+  const requestClose = useCallback(() => {
+    setClosing(true);
+  }, []);
+
+  const finishClose = useCallback(() => {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    onClose();
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!closing) return;
+    // animationend is the normal path; the timer covers environments without it.
+    const timer = window.setTimeout(finishClose, 600);
+    return () => window.clearTimeout(timer);
+  }, [closing, finishClose]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
+      if (event.key === 'Escape' && !confirmingPublish) {
+        requestClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [requestClose, confirmingPublish]);
+
+  function handleSwitchChange(checked: boolean) {
+    if (checked) {
+      setConfirmingPublish(true);
+      return;
+    }
+    onStatusChange('draft');
+  }
 
   const categoryName =
     booth.category?.name ??
@@ -47,17 +78,26 @@ export function WorkDetailDrawer({
     'Tanpa Kategori';
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-ink/40 backdrop-blur-[2px]">
+    <div
+      className={`animate__animated app-anim fixed inset-0 z-50 flex justify-end bg-ink/40 backdrop-blur-[2px] ${
+        closing ? 'animate__fadeOut' : 'animate__fadeIn'
+      }`}
+    >
       <div
         className="flex-1"
         aria-hidden="true"
-        onClick={onClose}
+        onClick={requestClose}
       />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={`Detail karya ${booth.title}`}
-        className="flex h-full w-full max-w-md flex-col border-l border-line bg-surface text-ink shadow-2xl"
+        onAnimationEnd={(event) => {
+          if (closing && event.target === event.currentTarget) finishClose();
+        }}
+        className={`animate__animated app-anim flex h-full w-full max-w-md flex-col border-l border-line bg-surface text-ink shadow-2xl ${
+          closing ? 'animate__slideOutRight' : 'animate__slideInRight'
+        }`}
       >
         <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0">
@@ -68,7 +108,7 @@ export function WorkDetailDrawer({
               {booth.title}
             </h2>
           </div>
-          <Button variant="secondary" size="sm" onClick={onClose}>
+          <Button variant="secondary" size="sm" onClick={requestClose}>
             Tutup
           </Button>
         </header>
@@ -102,9 +142,7 @@ export function WorkDetailDrawer({
                 disabled={isMutating}
                 labelOff="Draft"
                 labelOn="Tayang"
-                onChange={(checked) =>
-                  onStatusChange(checked ? 'published' : 'draft')
-                }
+                onChange={handleSwitchChange}
               />
             </div>
           </div>
@@ -198,6 +236,23 @@ export function WorkDetailDrawer({
           )}
         </footer>
       </aside>
+
+      {confirmingPublish && (
+        <ConfirmDialog
+          eyebrow="Konfirmasi Publikasi"
+          title="Tayangkan karya?"
+          confirmLabel="Ya, Tayangkan"
+          busy={isMutating}
+          onCancel={() => setConfirmingPublish(false)}
+          onConfirm={() => {
+            setConfirmingPublish(false);
+            onStatusChange('published');
+          }}
+        >
+          &ldquo;{booth.title}&rdquo; akan langsung terlihat oleh pengunjung di
+          galeri 3D pada {formatSlotLabel(booth.slot_index)}.
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

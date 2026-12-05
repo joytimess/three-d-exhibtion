@@ -8,6 +8,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { AddAdminModal } from '@/components/dashboard/AddAdminModal';
+import { ToastHost } from '@/components/ui/ToastHost';
 import { DashboardWorkspace } from '@/components/dashboard/DashboardWorkspace';
 
 async function fillForm(user: ReturnType<typeof userEvent.setup>, confirm = 'rahasia123') {
@@ -84,7 +85,10 @@ describe('DashboardWorkspace "Tambah Admin" menu', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     render(
-      <DashboardWorkspace initialBooths={[]} categories={[]} adminName="Super" isSuperadmin />
+      <>
+        <DashboardWorkspace initialBooths={[]} categories={[]} adminName="Super" isSuperadmin />
+        <ToastHost />
+      </>
     );
     await user.click(screen.getByRole('button', { name: /Tambah Admin/ }));
     await fillForm(user);
@@ -92,7 +96,7 @@ describe('DashboardWorkspace "Tambah Admin" menu', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/admins', expect.objectContaining({ method: 'POST' })));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.getByText(/berhasil dibuat/)).toBeInTheDocument();
+    expect(await screen.findByText(/berhasil dibuat/)).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 });

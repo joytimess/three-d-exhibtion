@@ -31,3 +31,6 @@ next-env.d.ts
 
 # superpowers scratch
 /.superpowers/
+
+# graphify knowledge graph (local only)
+/graphify-out/

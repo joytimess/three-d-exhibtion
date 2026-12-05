@@ -169,6 +169,7 @@ describe('UploadWorkForm (M3.3)', () => {
     });
 
     await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('button', { name: 'Ya, Tayangkan' }));
     const submitBtn = screen.getByRole('button', { name: 'Simpan & Tayangkan' });
     await user.click(submitBtn);
 

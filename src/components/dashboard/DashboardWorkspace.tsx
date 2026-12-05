@@ -3,7 +3,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { UserPlusIcon } from '@/components/ui/icons';
 import {
@@ -12,6 +11,7 @@ import {
   type DashboardFilter,
 } from '@/lib/dashboard/workspace';
 import { createBrowserSupabaseClient } from '@/lib/supabase/client';
+import { notify } from '@/lib/ui/notify';
 import type { AdminAccountField, AdminAccountInput } from '@/lib/validation/adminAccount';
 import type { BoothStatus, BoothWithCategory, Category } from '@/types/database';
 import { AddAdminModal, type AddAdminResult } from './AddAdminModal';
@@ -44,10 +44,6 @@ export function DashboardWorkspace({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isMutating, setIsMutating] = useState(false);
   const [addAdminOpen, setAddAdminOpen] = useState(false);
-  const [banner, setBanner] = useState<{
-    tone: 'danger' | 'success' | 'info';
-    text: string;
-  } | null>(null);
 
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -76,9 +72,9 @@ export function DashboardWorkspace({
   async function handleStatusChange(nextStatus: BoothStatus) {
     if (!selectedBooth) return;
     const targetId = selectedBooth.id;
+    const title = selectedBooth.title;
     const prevBooths = booths;
 
-    setBanner(null);
     setIsMutating(true);
     setBooths((curr) =>
       curr.map((b) => (b.id === targetId ? { ...b, status: nextStatus } : b))
@@ -98,10 +94,7 @@ export function DashboardWorkspace({
 
       if (!response.ok) {
         setBooths(prevBooths);
-        setBanner({
-          tone: 'danger',
-          text: payload.error || 'Gagal menyimpan perubahan.',
-        });
+        notify.error(payload.error || 'Gagal menyimpan perubahan.');
         return;
       }
 
@@ -110,10 +103,16 @@ export function DashboardWorkspace({
           curr.map((b) => (b.id === targetId ? payload.booth! : b))
         );
       }
+      notify.success(
+        nextStatus === 'published'
+          ? `Karya "${title}" sekarang Tayang di galeri 3D.`
+          : `Karya "${title}" dikembalikan ke Draft.`,
+        'Status diperbarui'
+      );
       router.refresh();
     } catch {
       setBooths(prevBooths);
-      setBanner({ tone: 'danger', text: 'Gagal menyimpan perubahan.' });
+      notify.error('Gagal menyimpan perubahan. Periksa koneksi Anda.');
     } finally {
       setIsMutating(false);
     }
@@ -124,7 +123,6 @@ export function DashboardWorkspace({
     const targetId = selectedBooth.id;
     const title = selectedBooth.title;
 
-    setBanner(null);
     setIsMutating(true);
 
     try {
@@ -136,19 +134,16 @@ export function DashboardWorkspace({
       };
 
       if (!response.ok) {
-        setBanner({
-          tone: 'danger',
-          text: payload.error || 'Gagal menghapus karya.',
-        });
+        notify.error(payload.error || 'Gagal menghapus karya.');
         return;
       }
 
       setBooths((curr) => curr.filter((b) => b.id !== targetId));
       setSelectedId(null);
-      setBanner({ tone: 'success', text: `Karya "${title}" berhasil dihapus.` });
+      notify.success(`Karya "${title}" berhasil dihapus.`);
       router.refresh();
     } catch {
-      setBanner({ tone: 'danger', text: 'Gagal menghapus karya.' });
+      notify.error('Gagal menghapus karya. Periksa koneksi Anda.');
     } finally {
       setIsMutating(false);
     }
@@ -173,10 +168,9 @@ export function DashboardWorkspace({
         };
       }
       setAddAdminOpen(false);
-      setBanner({
-        tone: 'success',
-        text: `Akun admin ${input.displayName} (${input.email}) berhasil dibuat.`,
-      });
+      notify.success(
+        `Akun admin ${input.displayName} (${input.email}) berhasil dibuat.`
+      );
       return { ok: true };
     } catch {
       return { ok: false, error: 'Gagal membuat akun admin. Periksa koneksi Anda.' };
@@ -226,12 +220,6 @@ export function DashboardWorkspace({
           </Button>
         </div>
       </header>
-
-      {banner && (
-        <Banner tone={banner.tone} onDismiss={() => setBanner(null)}>
-          {banner.text}
-        </Banner>
-      )}
 
       <CounterStrip counters={counters} />
 

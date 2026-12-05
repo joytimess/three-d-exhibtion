@@ -5,7 +5,9 @@ import {
   Plus_Jakarta_Sans,
   Space_Mono,
 } from 'next/font/google';
+import 'animate.css/animate.min.css';
 import './globals.css';
+import { ToastHost } from '@/components/ui/ToastHost';
 
 const barlowCondensed = Barlow_Condensed({
   subsets: ['latin'],
@@ -52,6 +54,7 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-canvas font-sans text-ink antialiased">
         {children}
+        <ToastHost />
       </body>
     </html>
   );
