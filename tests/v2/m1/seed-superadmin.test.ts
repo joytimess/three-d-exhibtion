@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -165,7 +166,20 @@ describe('seedSuperadmin', () => {
     expect(parsed.displayName).toBe('Admin Kurator');
   });
 
-  it('src never references the service role key', () => {
-    expect(grepTree('src', /SERVICE_ROLE/)).toEqual([]);
+  it('src references the service role key only in the one server-only admin client', () => {
+    const files = new Set(grepTree('src', /SERVICE_ROLE/).map((hit) => hit.split(':')[0]));
+    expect([...files]).toEqual(['src/lib/supabase/admin.ts']);
+  });
+
+  it('no client component can import the service role client', () => {
+    const importers = grepTree('src', /from '@\/lib\/supabase\/admin'/).map(
+      (hit) => hit.split(':')[0]
+    );
+    for (const file of new Set(importers)) {
+      const source = readFileSync(file, 'utf8');
+      expect(source, `${file} must stay server-only`).not.toMatch(/^['"]use client['"]/m);
+    }
+    // Only the API route may import it; the handler receives it as an injected factory.
+    expect([...new Set(importers)]).toEqual(['src/app/api/admins/route.ts']);
   });
 });

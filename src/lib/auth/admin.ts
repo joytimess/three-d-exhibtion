@@ -4,7 +4,7 @@ import type { Database } from '@/types/database';
 export type AdminSession =
   | { status: 'anonymous' }
   | { status: 'forbidden'; userId: string }
-  | { status: 'admin'; userId: string; displayName: string };
+  | { status: 'admin'; userId: string; displayName: string; email: string | null };
 
 export async function getAdminSession(
   client: SupabaseClient<Database>
@@ -32,5 +32,6 @@ export async function getAdminSession(
     status: 'admin',
     userId: user.id,
     displayName: profile.display_name || user.email?.split('@')[0] || 'Admin Kurator',
+    email: user.email ?? null,
   };
 }

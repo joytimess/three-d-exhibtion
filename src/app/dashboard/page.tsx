@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { DashboardWorkspace } from '@/components/dashboard/DashboardWorkspace';
 import { Banner } from '@/components/ui/Banner';
 import { getAdminSession } from '@/lib/auth/admin';
+import { isSuperadminEmail } from '@/lib/auth/superadmin';
 import { fetchAllBoothsForAdmin } from '@/lib/supabase/booths';
 import { fetchCategories } from '@/lib/supabase/categories';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
@@ -53,6 +54,7 @@ export default async function DashboardPage() {
         initialBooths={booths}
         categories={categories}
         adminName={session.displayName}
+        isSuperadmin={isSuperadminEmail(session.email)}
       />
     </main>
   );

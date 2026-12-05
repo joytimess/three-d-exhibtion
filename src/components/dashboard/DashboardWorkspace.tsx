@@ -5,13 +5,16 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
+import { UserPlusIcon } from '@/components/ui/icons';
 import {
   computeDashboardCounters,
   filterDashboardBooths,
   type DashboardFilter,
 } from '@/lib/dashboard/workspace';
 import { createBrowserSupabaseClient } from '@/lib/supabase/client';
+import type { AdminAccountField, AdminAccountInput } from '@/lib/validation/adminAccount';
 import type { BoothStatus, BoothWithCategory, Category } from '@/types/database';
+import { AddAdminModal, type AddAdminResult } from './AddAdminModal';
 import { CounterStrip } from './CounterStrip';
 import { WorkDetailDrawer } from './WorkDetailDrawer';
 import { WorkFilters } from './WorkFilters';
@@ -21,12 +24,15 @@ export interface DashboardWorkspaceProps {
   initialBooths: BoothWithCategory[];
   categories: Category[];
   adminName: string;
+  /** Only the superadmin sees the "Tambah Admin" menu. */
+  isSuperadmin?: boolean;
 }
 
 export function DashboardWorkspace({
   initialBooths,
   categories,
   adminName,
+  isSuperadmin = false,
 }: DashboardWorkspaceProps): React.JSX.Element {
   const router = useRouter();
   const [booths, setBooths] = useState<BoothWithCategory[]>(initialBooths);
@@ -37,6 +43,7 @@ export function DashboardWorkspace({
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isMutating, setIsMutating] = useState(false);
+  const [addAdminOpen, setAddAdminOpen] = useState(false);
   const [banner, setBanner] = useState<{
     tone: 'danger' | 'success' | 'info';
     text: string;
@@ -147,6 +154,35 @@ export function DashboardWorkspace({
     }
   }
 
+  async function handleAddAdmin(input: AdminAccountInput): Promise<AddAdminResult> {
+    try {
+      const response = await fetch('/api/admins', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        fields?: Partial<Record<AdminAccountField, string>>;
+      };
+      if (!response.ok) {
+        return {
+          ok: false,
+          error: payload.error || 'Gagal membuat akun admin.',
+          fields: payload.fields,
+        };
+      }
+      setAddAdminOpen(false);
+      setBanner({
+        tone: 'success',
+        text: `Akun admin ${input.displayName} (${input.email}) berhasil dibuat.`,
+      });
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Gagal membuat akun admin. Periksa koneksi Anda.' };
+    }
+  }
+
   async function handleSignOut() {
     const supabase = createBrowserSupabaseClient();
     await supabase.auth.signOut();
@@ -179,6 +215,12 @@ export function DashboardWorkspace({
           >
             Lihat Galeri 3D
           </Link>
+          {isSuperadmin && (
+            <Button variant="secondary" onClick={() => setAddAdminOpen(true)}>
+              <UserPlusIcon />
+              Tambah Admin
+            </Button>
+          )}
           <Button variant="ghost" onClick={handleSignOut}>
             Keluar
           </Button>
@@ -205,6 +247,13 @@ export function DashboardWorkspace({
         selectedId={selectedId}
         onSelect={handleSelectRow}
       />
+
+      {addAdminOpen && (
+        <AddAdminModal
+          onConfirm={handleAddAdmin}
+          onClose={() => setAddAdminOpen(false)}
+        />
+      )}
 
       {selectedBooth && (
         <WorkDetailDrawer

@@ -60,6 +60,7 @@ describe('getAdminSession', () => {
       status: 'admin',
       userId: 'admin-1',
       displayName: 'Kurator Utama',
+      email: 'admin@museum.id',
     });
   });
 });
