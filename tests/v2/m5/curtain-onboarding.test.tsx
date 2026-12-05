@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('next/dynamic', () => ({
@@ -145,8 +145,111 @@ describe('M5.3 CurtainOnboarding', () => {
 
   it('shows stage 00 and 01 copy', () => {
     render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    expect(screen.getByText('Buka tirai ruang pameran')).toBeInTheDocument();
     expect(screen.getByText('Gulir untuk membuka tirai')).toBeInTheDocument();
     scrollTo(0.3);
     expect(screen.getByText('Museum Animasi Pra-Sinema')).toBeInTheDocument();
+  });
+
+  it('hides and disables layers that are not on screen', () => {
+    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mulai Tur Pameran' })).toBeNull();
+    scrollTo(0.35);
+    expect(screen.getByTestId('stage-layer-1')).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId('stage-layer-0')).toHaveAttribute('hidden');
+    expect(screen.getByTestId('stage-layer-0')).toHaveAttribute('inert');
+    expect(screen.getByTestId('stage-layer-1')).not.toHaveAttribute('inert');
+  });
+
+  it('zooms the active layer in from a smaller scale', () => {
+    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    scrollTo(0.23);
+    const layer = screen.getByTestId('stage-layer-1');
+    const scale = Number(/scale\(([\d.]+)\)/.exec(layer.style.transform)?.[1]);
+    expect(scale).toBeGreaterThanOrEqual(0.84);
+    expect(scale).toBeLessThan(1);
+  });
+
+  it('header shows step code, step name and progress that follow the scroll', () => {
+    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    expect(screen.getByText('EXHIBITION 2026')).toBeInTheDocument();
+    expect(screen.getByTestId('onboarding-step-code')).toHaveTextContent('00 / 03');
+    scrollTo(0.6);
+    expect(screen.getByTestId('onboarding-step-code')).toHaveTextContent('02 / 03');
+    expect(screen.getByTestId('onboarding-step-name')).toHaveTextContent(/mode eksplorasi/i);
+    expect(screen.getByTestId('onboarding-progress')).toHaveStyle({ width: '60%' });
+  });
+
+  it('Lewati keeps a plain accessible name while showing the Esc hint', () => {
+    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    const btn = screen.getByRole('button', { name: 'Lewati' });
+    expect(btn).toHaveTextContent('Esc');
+  });
+
+  it('rail has four stage buttons and marks the current one', () => {
+    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    const rail = screen.getByRole('navigation', { name: /tahap onboarding/i });
+    expect(within(rail).getAllByRole('button')).toHaveLength(4);
+    scrollTo(0.6);
+    expect(within(rail).getByRole('button', { name: /Tahap 02/ })).toHaveAttribute('aria-current', 'step');
+    expect(within(rail).getByRole('button', { name: /Tahap 00/ })).not.toHaveAttribute('aria-current');
+  });
+
+  it('rail jump to stage 03 is held at stage 02 until a mode is chosen', async () => {
+    const user = userEvent.setup();
+    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    const root = getRoot();
+    const scrollToSpy = vi.fn();
+    (root as unknown as { scrollTo: unknown }).scrollTo = scrollToSpy;
+    const rail = screen.getByRole('navigation', { name: /tahap onboarding/i });
+    await user.click(within(rail).getByRole('button', { name: /Tahap 03/ }));
+    const top = (scrollToSpy.mock.calls[0][0] as { top: number }).top;
+    expect(top / (SCROLL_HEIGHT - CLIENT_HEIGHT)).toBeLessThan(0.76);
+    expect(screen.getByTestId('mode-lock-banner')).toHaveAttribute('data-nudge', 'true');
+
+    scrollToSpy.mockClear();
+    scrollTo(0.6);
+    await user.click(screen.getByRole('radio', { name: /Mode VR Cardboard/ }));
+    expect(screen.getByTestId('mode-lock-banner')).toHaveAttribute('data-nudge', 'false');
+    await user.click(within(rail).getByRole('button', { name: /Tahap 03/ }));
+    const top2 = (scrollToSpy.mock.calls[0][0] as { top: number }).top;
+    expect(top2 / (SCROLL_HEIGHT - CLIENT_HEIGHT)).toBeGreaterThan(0.86);
+  });
+
+  it('scrolling into the lock raises the nudge on the lock banner', () => {
+    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    scrollTo(0.6);
+    expect(screen.getByTestId('mode-lock-banner')).toHaveAttribute('data-nudge', 'false');
+    scrollTo(0.95);
+    expect(screen.getByTestId('mode-lock-banner')).toHaveAttribute('data-nudge', 'true');
+  });
+
+  it('banner confirms the chosen mode and the next button follows the lock state', async () => {
+    const user = userEvent.setup();
+    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    scrollTo(0.6);
+    expect(screen.getByTestId('mode-lock-banner')).toHaveTextContent(/terkunci/i);
+    await user.click(screen.getByRole('radio', { name: /Mode VR Cardboard/ }));
+    expect(screen.getByTestId('mode-lock-banner')).toHaveTextContent(/Mode VR Cardboard dipilih/);
+    expect(screen.getByRole('button', { name: /Scroll ke tahap akhir/ })).toBeInTheDocument();
+  });
+
+  it('start button label stays stable and avatars are a 3-radio group', () => {
+    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    scrollTo(0.6);
+    // choose via DOM click to stay synchronous
+    fireEvent.click(screen.getByRole('radio', { name: /Mode Non-VR/ }));
+    scrollTo(0.95);
+    const group = screen.getByRole('radiogroup', { name: 'Pilih karakter' });
+    expect(within(group).getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByRole('button', { name: 'Mulai Tur Pameran' })).toBeEnabled();
+  });
+
+  it('floor plan on the welcome layer is decorative', () => {
+    render(<CurtainOnboarding onFinish={vi.fn()} onSkip={vi.fn()} />);
+    scrollTo(0.35);
+    expect(screen.getByText(/Layout C/)).toBeInTheDocument();
+    expect(screen.getByTestId('stage-layer-1').querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 });
