@@ -155,7 +155,7 @@ export function createSupabaseSeatPort(
       return 'SEAT_GRANTED';
     },
 
-    release(_seatId) {
+    release() {
       requestSeq += 1;
       stopHeartbeat();
       const lock = held;

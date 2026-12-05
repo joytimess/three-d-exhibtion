@@ -211,7 +211,6 @@ export function ExhibitionExperience({
       );
     }
   }, [slotMapping]);
-  const segmentCount = useExhibitionStore((s) => s.segmentCount);
   const layoutRegistry = useExhibitionStore((s) => s.layoutRegistry);
   const slotAnchors = useExhibitionStore((s) => s.slotAnchors);
   const activeModal = useExhibitionStore((s) => s.activeModal);
