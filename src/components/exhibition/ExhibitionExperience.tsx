@@ -82,6 +82,7 @@ import { NoticeToast } from './NoticeToast';
 import { PosterInspectModal } from './PosterInspectModal';
 import { PreTourLoader } from './PreTourLoader';
 import { ReadinessPill } from './ReadinessPill';
+import { VirtualJoystick } from './VirtualJoystick';
 
 export interface ExhibitionExperienceProps {
   initialBooths: BoothWithCategory[];
@@ -853,6 +854,10 @@ export function ExhibitionExperience({
                 onClose={() => setIsDirectoryOpen(false)}
               />
             </div>
+          )}
+
+          {isTourReady && !isVrMode && activeModal === 'none' && (
+            <VirtualJoystick />
           )}
 
           {activeModal === 'none' && (
