@@ -88,11 +88,11 @@ function LoginForm() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-8 shadow-xl">
-        <h1 className="text-2xl font-bold text-white">
+      <div className="rounded-2xl border border-line bg-surface p-8 shadow-xl">
+        <h1 className="font-display text-2xl font-bold uppercase text-ink">
           {mode === 'signin' ? 'Masuk Exhibitor / Admin' : 'Daftar Akun Exhibitor'}
         </h1>
-        <p className="mt-2 text-sm text-slate-400">
+        <p className="mt-2 text-sm text-ink-soft">
           {mode === 'signin'
             ? 'Gunakan akun Supabase Anda untuk mengunggah karya 3D atau kurasi pameran.'
             : 'Buat akun exhibitor untuk mengunggah model .glb dan poster pameran.'}
@@ -114,7 +114,7 @@ function LoginForm() {
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="Nama Studio / Kontributor"
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
               />
             </div>
           )}
@@ -134,7 +134,7 @@ function LoginForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="nama@contoh.com"
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
             />
           </div>
 
@@ -154,7 +154,7 @@ function LoginForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Minimal 6 karakter"
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
             />
           </div>
 
@@ -179,7 +179,7 @@ function LoginForm() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full rounded-lg bg-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-lg bg-ink px-4 py-2.5 text-sm font-semibold text-canvas transition hover:bg-ink-soft disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting
               ? 'Memproses...'
@@ -198,7 +198,7 @@ function LoginForm() {
                 setErrorMessage(null);
                 setInfoMessage(null);
               }}
-              className="text-cyan-400 hover:underline"
+              className="text-ink underline hover:text-ink-soft"
             >
               Daftar akun baru
             </button>
@@ -210,7 +210,7 @@ function LoginForm() {
                 setErrorMessage(null);
                 setInfoMessage(null);
               }}
-              className="text-cyan-400 hover:underline"
+              className="text-ink underline hover:text-ink-soft"
             >
               Sudah punya akun? Masuk
             </button>

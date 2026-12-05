@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, useGLTF } from '@react-three/drei';
 import { NORMALIZED_MODEL_SIZE } from '@/lib/constants/exhibition';
+import { THEME_HEX } from '@/lib/constants/theme';
 import {
   cloneObjectWithOwnedResources,
   disposeObject3D,
@@ -168,7 +169,7 @@ export default function Inspect3DCanvas({
 
   if (webgl2Available === null) {
     return (
-      <div className="flex h-full min-h-[280px] w-full items-center justify-center bg-slate-950 text-sm text-slate-400">
+      <div className="flex h-full min-h-[280px] w-full items-center justify-center bg-muted text-sm text-ink-soft">
         Memuat viewer 3D...
       </div>
     );
@@ -178,7 +179,7 @@ export default function Inspect3DCanvas({
     return (
       <div
         role="alert"
-        className="flex h-full min-h-[280px] w-full items-center justify-center bg-slate-950 p-6 text-center text-sm text-amber-300"
+        className="flex h-full min-h-[280px] w-full items-center justify-center bg-muted p-6 text-center text-sm text-ink"
       >
         WebGL 2.0 diperlukan untuk menampilkan inspeksi objek 3D.
       </div>
@@ -192,16 +193,16 @@ export default function Inspect3DCanvas({
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         camera={{ position: [0, 0.75, 1.9], fov: 45, near: 0.05, far: 50 }}
       >
-        <color attach="background" args={['#090d16']} />
+        <color attach="background" args={[THEME_HEX.muted]} />
         <ambientLight intensity={0.85} />
-        <hemisphereLight args={['#f8fafc', '#1e293b', 0.75]} />
+        <hemisphereLight args={[THEME_HEX.surface, THEME_HEX.line, 0.75]} />
         <directionalLight position={[3, 5, 4]} intensity={0.9} />
         <directionalLight position={[-3, 2, -4]} intensity={0.4} />
 
         {/* Subtle reference stage disc */}
         <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.75, 32]} />
-          <meshStandardMaterial color="#1e293b" roughness={0.85} />
+          <meshStandardMaterial color={THEME_HEX.line} roughness={0.85} />
         </mesh>
 
         <BoothErrorBoundary boothTitle={title} baseY={0}>

@@ -13,10 +13,10 @@ export interface ChatHud2DProps {
 }
 
 const STATUS_LABELS: Record<string, { label: string; dotClass: string }> = {
-  connected: { label: 'Terhubung', dotClass: 'bg-emerald-400' },
-  connecting: { label: 'Menghubungkan...', dotClass: 'bg-amber-400' },
-  reconnecting: { label: 'Menyambung ulang...', dotClass: 'bg-amber-400' },
-  disconnected: { label: 'Offline', dotClass: 'bg-slate-500' },
+  connected: { label: 'Terhubung', dotClass: 'bg-success' },
+  connecting: { label: 'Menghubungkan...', dotClass: 'bg-warning' },
+  reconnecting: { label: 'Menyambung ulang...', dotClass: 'bg-warning' },
+  disconnected: { label: 'Offline', dotClass: 'bg-ink-soft/40' },
 };
 
 export function ChatHud2D({
@@ -90,14 +90,14 @@ export function ChatHud2D({
     >
       {/* Stand-up button when seated on Seat_XX */}
       {isSitting && (
-        <div className="pointer-events-auto flex items-center justify-between rounded-xl border border-cyan-500/40 bg-slate-950/90 px-3 py-2 backdrop-blur-md">
-          <span className="text-xs text-cyan-200">
+        <div className="pointer-events-auto flex items-center justify-between rounded-xl border border-line bg-surface/95 px-3 py-2 shadow-sm backdrop-blur-md">
+          <span className="text-xs font-medium text-ink">
             Duduk di {localPlayer?.seatId ?? 'Sofa'}
           </span>
           <button
             type="button"
             onClick={onStandUp}
-            className="rounded-lg bg-cyan-500 px-3 py-1 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400"
+            className="rounded-lg bg-ink px-3 py-1 text-xs font-semibold text-canvas transition hover:bg-ink-soft"
           >
             Berdiri
           </button>
@@ -105,20 +105,20 @@ export function ChatHud2D({
       )}
 
       {/* Room & Online Presence Pill */}
-      <div className="pointer-events-auto flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-300 backdrop-blur-md">
+      <div className="pointer-events-auto flex items-center justify-between rounded-xl border border-line bg-surface/95 px-3 py-1.5 text-xs text-ink-soft shadow-sm backdrop-blur-md">
         <div className="flex items-center gap-2">
           <span
             className={`inline-block h-2 w-2 rounded-full ${statusInfo.dotClass}`}
             aria-hidden="true"
           />
-          <span className="font-medium text-slate-200">{roomId}</span>
-          <span className="text-slate-500">•</span>
+          <span className="font-mono font-semibold text-ink">{roomId}</span>
+          <span className="text-line">•</span>
           <span>{playerCount} pemain</span>
         </div>
         <button
           type="button"
           onClick={() => setIsLogOpen((prev) => !prev)}
-          className="text-[11px] text-cyan-400 hover:text-cyan-300"
+          className="font-mono text-[11px] font-bold text-ink underline-offset-2 hover:underline"
         >
           {isLogOpen ? 'Sembunyikan' : 'Chat Log'}
         </button>
@@ -126,26 +126,26 @@ export function ChatHud2D({
 
       {/* 2D Chat Log & Input */}
       {isLogOpen && (
-        <div className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-950/85 p-3 backdrop-blur-md">
+        <div className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-line bg-surface/95 p-3 shadow-lg backdrop-blur-md">
           <div
             role="log"
             aria-live="polite"
             className="flex max-h-40 flex-col gap-1.5 overflow-y-auto pr-1 text-xs"
           >
             {chatLog.length === 0 ? (
-              <p className="text-slate-500">
+              <p className="text-ink-soft/70">
                 Belum ada pesan. Sapa pengunjung lain di galeri!
               </p>
             ) : (
               chatLog.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-lg bg-slate-900/80 px-2.5 py-1.5 leading-snug text-slate-200"
+                  className="rounded-lg bg-muted px-2.5 py-1.5 leading-snug text-ink"
                 >
-                  <span className="font-semibold text-cyan-300">
+                  <span className="font-semibold text-ink">
                     {item.senderName}:{' '}
                   </span>
-                  <span className="break-words">{item.text}</span>
+                  <span className="break-words text-ink-soft">{item.text}</span>
                 </div>
               ))
             )}
@@ -163,17 +163,17 @@ export function ChatHud2D({
                 }
                 placeholder="Tulis pesan bubble chat..."
                 aria-label="Tulis pesan chat"
-                className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-soft/50 focus:border-ink focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={isCoolingDown || draft.trim().length === 0}
-                className="rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
+                className="rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-canvas transition hover:bg-ink-soft disabled:cursor-not-allowed disabled:bg-muted disabled:text-ink-soft/50"
               >
                 {isCoolingDown ? 'Tunggu...' : 'Kirim'}
               </button>
             </div>
-            <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <div className="flex items-center justify-between font-mono text-[11px] text-ink-soft">
               <span>{statusInfo.label}</span>
               <span>
                 {draft.length}/{CHAT_MAX_LENGTH}

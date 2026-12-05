@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { STANDING_EYE_HEIGHT } from '@/lib/constants/exhibition';
+import { THEME_HEX } from '@/lib/constants/theme';
 import { isWebGL2Supported } from '@/lib/vr/deviceCheck';
 
 export { isWebGL2Supported };
@@ -24,7 +25,7 @@ export default function SceneCanvas({
 
   if (webgl2Available === null) {
     return (
-      <div className="flex h-full min-h-[240px] w-full items-center justify-center rounded-xl border border-slate-800 bg-slate-950 text-sm text-slate-400">
+      <div className="flex h-full min-h-[240px] w-full items-center justify-center rounded-xl border border-line bg-muted text-sm text-ink-soft">
         Memeriksa dukungan WebGL 2.0...
       </div>
     );
@@ -34,12 +35,12 @@ export default function SceneCanvas({
     return (
       <div
         role="alert"
-        className="flex h-full min-h-[240px] w-full flex-col items-center justify-center rounded-xl border border-amber-500/30 bg-slate-900/90 p-6 text-center"
+        className="flex h-full min-h-[240px] w-full flex-col items-center justify-center rounded-xl border border-warning bg-surface p-6 text-center"
       >
-        <p className="text-base font-semibold text-amber-300">
+        <p className="text-base font-semibold text-ink">
           Perangkat atau browser Anda belum mendukung WebGL 2.0
         </p>
-        <p className="mt-2 max-w-md text-sm text-slate-300">
+        <p className="mt-2 max-w-md text-sm text-ink-soft">
           Gunakan versi terbaru Chrome, Edge, Firefox, atau Safari dengan akselerasi perangkat keras aktif untuk menjelajahi ruang pameran 3D.
         </p>
       </div>
@@ -58,9 +59,9 @@ export default function SceneCanvas({
           position: [0, STANDING_EYE_HEIGHT, 4],
         }}
       >
-        <color attach="background" args={['#0b0f17']} />
-        <ambientLight intensity={0.7} />
-        <hemisphereLight args={['#e2e8f0', '#1e293b', 0.6]} />
+        <color attach="background" args={[THEME_HEX.muted]} />
+        <ambientLight intensity={0.75} />
+        <hemisphereLight args={[THEME_HEX.canvas, THEME_HEX.line, 0.65]} />
         {children}
       </Canvas>
     </div>

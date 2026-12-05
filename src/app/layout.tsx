@@ -1,9 +1,43 @@
 import type { Metadata } from 'next';
+import {
+  Anton,
+  Barlow_Condensed,
+  Plus_Jakarta_Sans,
+  Space_Mono,
+} from 'next/font/google';
 import './globals.css';
 
+const barlowCondensed = Barlow_Condensed({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-barlow-condensed',
+  display: 'swap',
+});
+
+const anton = Anton({
+  subsets: ['latin'],
+  weight: '400',
+  variable: '--font-anton',
+  display: 'swap',
+});
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  variable: '--font-plus-jakarta',
+  display: 'swap',
+});
+
+const spaceMono = Space_Mono({
+  subsets: ['latin'],
+  weight: ['400', '700'],
+  variable: '--font-space-mono',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
-  title: 'Web 3D Metaverse Exhibition',
-  description: 'Auto-Expand Modular 3D Virtual Gallery with Non-VR & Google Cardboard VR support',
+  title: 'Museum Animasi Pra-Sinema — Web 3D Exhibition',
+  description:
+    'Pameran virtual 3D interaktif alat optik animasi pra-sinema dengan Mode Non-VR dan Google Cardboard VR.',
 };
 
 export default function RootLayout({
@@ -12,8 +46,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id">
-      <body className="antialiased">{children}</body>
+    <html
+      lang="id"
+      className={`${barlowCondensed.variable} ${anton.variable} ${plusJakartaSans.variable} ${spaceMono.variable}`}
+    >
+      <body className="min-h-screen bg-canvas font-sans text-ink antialiased">
+        {children}
+      </body>
     </html>
   );
 }

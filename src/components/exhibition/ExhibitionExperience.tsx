@@ -601,7 +601,7 @@ export function ExhibitionExperience({
   const isVrMode = vrMode === 'vr';
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
+    <main className="relative h-screen w-screen overflow-hidden bg-canvas text-ink">
       <SceneLoader className="h-full w-full">
         <WindowSkybox />
         <ModularArchitecture
@@ -644,15 +644,15 @@ export function ExhibitionExperience({
       {!isVrMode && (
         <>
           <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-4 p-4">
-            <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-2 backdrop-blur-md">
+            <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-line bg-surface/90 px-4 py-2 shadow-sm backdrop-blur-md">
               <Link
                 href="/"
-                className="text-sm font-bold tracking-tight text-white hover:text-cyan-300"
+                className="font-display text-base font-bold uppercase tracking-tight text-ink hover:text-ink-soft"
               >
                 3D Exhibition
               </Link>
-              <span className="h-4 w-px bg-slate-700" />
-              <span className="text-xs text-slate-300">
+              <span className="h-4 w-px bg-line" />
+              <span className="font-mono text-xs text-ink-soft">
                 Segmen {cameraSegment + 1}/{segmentCount} • {booths.length}{' '}
                 Karya
               </span>
@@ -662,28 +662,22 @@ export function ExhibitionExperience({
               <button
                 type="button"
                 onClick={() => setIsDirectoryOpen((prev) => !prev)}
-                className="rounded-lg border border-cyan-500/50 bg-cyan-950/85 px-3 py-1.5 text-xs font-medium text-cyan-200 backdrop-blur-md transition hover:border-cyan-400 hover:text-white"
+                className="rounded-lg border border-ink bg-accent px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-accent-hover"
               >
                 {isDirectoryOpen ? 'Tutup Direktori' : 'Direktori Karya'}
               </button>
               <button
                 type="button"
                 onClick={exitToSelect}
-                className="rounded-lg border border-indigo-500/50 bg-indigo-950/85 px-3 py-1.5 text-xs font-medium text-indigo-200 backdrop-blur-md transition hover:border-indigo-400 hover:text-white"
+                className="rounded-lg border border-line bg-surface/90 px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-ink"
               >
                 Ganti Mode / VR
               </button>
               <Link
-                href="/dashboard/upload"
-                className="rounded-lg border border-slate-700 bg-slate-900/85 px-3 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-md transition hover:border-cyan-500/50 hover:text-cyan-300"
+                href="/dashboard"
+                className="rounded-lg border border-line bg-surface/90 px-3 py-1.5 text-xs font-medium text-ink-soft transition hover:border-ink hover:text-ink"
               >
-                Upload Karya
-              </Link>
-              <Link
-                href="/admin/curation"
-                className="rounded-lg border border-slate-700 bg-slate-900/85 px-3 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-md transition hover:border-cyan-500/50 hover:text-cyan-300"
-              >
-                Kurasi Admin
+                Dashboard
               </Link>
             </nav>
           </header>
@@ -691,13 +685,13 @@ export function ExhibitionExperience({
           {fallbackNotice && (
             <div
               role="status"
-              className="fixed left-1/2 top-20 z-30 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-950/90 px-4 py-2 text-xs font-medium text-amber-200 shadow-lg backdrop-blur-md"
+              className="fixed left-1/2 top-20 z-30 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-warning bg-warning/20 px-4 py-2 text-xs font-medium text-ink shadow-lg backdrop-blur-md"
             >
               <span>{fallbackNotice}</span>
               <button
                 type="button"
                 onClick={() => setFallbackNotice(null)}
-                className="rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/30"
+                className="rounded border border-ink/20 bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink hover:border-ink"
               >
                 Tutup
               </button>
@@ -722,7 +716,7 @@ export function ExhibitionExperience({
           )}
 
           {activeModal === 'none' && (
-            <div className="pointer-events-none fixed bottom-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-slate-800 bg-slate-950/80 px-4 py-1.5 text-xs text-slate-300 backdrop-blur-md">
+            <div className="pointer-events-none fixed bottom-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-line bg-surface/90 px-4 py-1.5 text-xs text-ink-soft shadow-sm backdrop-blur-md">
               Klik lantai / lingkaran biru untuk berjalan • Klik sofa untuk
               duduk • Seret untuk menoleh • Klik poster/3D untuk inspeksi
             </div>

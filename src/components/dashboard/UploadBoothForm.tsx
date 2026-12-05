@@ -20,7 +20,7 @@ const DynamicInspect3DCanvas = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-64 w-full items-center justify-center rounded-xl bg-slate-950 text-xs text-slate-400">
+      <div className="flex h-64 w-full items-center justify-center rounded-xl bg-surface text-xs text-ink-soft">
         Memuat pratinjau 3D...
       </div>
     ),
@@ -266,21 +266,21 @@ export function UploadBoothForm({
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-6">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-6">
         <div>
-          <span className="text-xs font-semibold uppercase tracking-widest text-cyan-400">
+          <span className="text-xs font-semibold uppercase tracking-widest text-ink">
             Dashboard Admin
           </span>
           <h1 className="mt-1 text-2xl font-bold text-white">
             Upload Karya 3D &amp; Poster Edukatif
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-ink-soft">
             Batas validasi klien: `.glb` maks 8 MB &amp; 80.000 triangles (mendukung Draco/Meshopt), poster WebP/PNG/JPG maks 3 MB.
           </p>
         </div>
         <Link
           href="/exhibition"
-          className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-medium text-slate-200 transition hover:border-cyan-500/50 hover:text-cyan-300"
+          className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium text-ink-soft transition hover:border-ink hover:text-ink"
         >
           Kembali ke Galeri 3D
         </Link>
@@ -289,12 +289,12 @@ export function UploadBoothForm({
       <div className="grid gap-8 lg:grid-cols-2">
         <form
           onSubmit={handleSubmit}
-          className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-6"
+          className="space-y-5 rounded-2xl border border-line bg-surface p-6"
         >
           <div>
             <label
               htmlFor="booth-title"
-              className="block text-sm font-medium text-slate-200"
+              className="block text-sm font-medium text-ink-soft"
             >
               Judul Karya *
             </label>
@@ -306,7 +306,7 @@ export function UploadBoothForm({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Contoh: Zoetrope Klasik 1834"
-              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-white border-ink focus:outline-none"
             />
           </div>
 
@@ -314,7 +314,7 @@ export function UploadBoothForm({
             <div>
               <label
                 htmlFor="booth-category"
-                className="block text-sm font-medium text-slate-200"
+                className="block text-sm font-medium text-ink-soft"
               >
                 Kategori
               </label>
@@ -325,14 +325,14 @@ export function UploadBoothForm({
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 placeholder="Optical Toy / Mekanik"
-                className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                className="mt-1.5 w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-white border-ink focus:outline-none"
               />
             </div>
 
             <div>
               <label
                 htmlFor="booth-interaction"
-                className="block text-sm font-medium text-slate-200"
+                className="block text-sm font-medium text-ink-soft"
               >
                 Tipe Interaksi 3D
               </label>
@@ -342,7 +342,7 @@ export function UploadBoothForm({
                 onChange={(e) =>
                   setInteractionType(e.target.value as InteractionType)
                 }
-                className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                className="mt-1.5 w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-white border-ink focus:outline-none"
               >
                 <option value="static">Statis (Orbit 360° saja)</option>
                 <option value="axis_spin">Putar Sumbu X / Y / Z (RPM)</option>
@@ -352,12 +352,12 @@ export function UploadBoothForm({
           </div>
 
           {interactionType !== 'static' && (
-            <div className="grid gap-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4 sm:grid-cols-3">
+            <div className="grid gap-4 rounded-xl border border-line bg-surface/60 p-4 sm:grid-cols-3">
               {interactionType === 'axis_spin' && (
                 <div>
                   <label
                     htmlFor="booth-axis"
-                    className="block text-xs font-medium text-slate-300"
+                    className="block text-xs font-medium text-ink-soft"
                   >
                     Sumbu Putar
                   </label>
@@ -365,7 +365,7 @@ export function UploadBoothForm({
                     id="booth-axis"
                     value={spinAxis}
                     onChange={(e) => setSpinAxis(e.target.value as SpinAxis)}
-                    className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white"
+                    className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-white"
                   >
                     <option value="x">Sumbu X</option>
                     <option value="y">Sumbu Y</option>
@@ -377,7 +377,7 @@ export function UploadBoothForm({
               <div>
                 <label
                   htmlFor="booth-default-rpm"
-                  className="block text-xs font-medium text-slate-300"
+                  className="block text-xs font-medium text-ink-soft"
                 >
                   Default RPM
                 </label>
@@ -391,14 +391,14 @@ export function UploadBoothForm({
                     const next = Number(e.target.value);
                     setDefaultRpm(Number.isFinite(next) ? next : 0);
                   }}
-                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white"
+                  className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-white"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="booth-max-rpm"
-                  className="block text-xs font-medium text-slate-300"
+                  className="block text-xs font-medium text-ink-soft"
                 >
                   Maksimum RPM
                 </label>
@@ -412,7 +412,7 @@ export function UploadBoothForm({
                     const next = Number(e.target.value);
                     setMaxRpm(Number.isFinite(next) ? next : 120);
                   }}
-                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white"
+                  className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-white"
                 />
               </div>
             </div>
@@ -421,7 +421,7 @@ export function UploadBoothForm({
           <div>
             <label
               htmlFor="booth-description"
-              className="block text-sm font-medium text-slate-200"
+              className="block text-sm font-medium text-ink-soft"
             >
               Deskripsi Edukatif
             </label>
@@ -432,7 +432,7 @@ export function UploadBoothForm({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Jelaskan cara kerja produk, sejarah singkat, atau mekanisme animasinya..."
-              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-white border-ink focus:outline-none"
             />
           </div>
 
@@ -440,7 +440,7 @@ export function UploadBoothForm({
             <div>
               <label
                 htmlFor="booth-model-file"
-                className="block text-sm font-medium text-slate-200"
+                className="block text-sm font-medium text-ink-soft"
               >
                 File Model 3D (.glb, maks 8 MB, maks 80.000 tris) *
               </label>
@@ -450,10 +450,10 @@ export function UploadBoothForm({
                 type="file"
                 accept=".glb,model/gltf-binary"
                 onChange={handleModelChange}
-                className="mt-1.5 block w-full text-sm text-slate-300 file:mr-4 file:rounded-lg file:border-0 file:bg-cyan-500/15 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-cyan-300 hover:file:bg-cyan-500/25"
+                className="mt-1.5 block w-full text-sm text-ink-soft file:mr-4 file:rounded-lg file:border-0 file:bg-ink file:px-4 file:py-2 file:text-xs file:font-semibold file:text-ink hover:file:bg-ink"
               />
               {isValidatingModel && (
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-ink-soft">
                   Memvalidasi magic bytes &amp; jumlah poligon .glb...
                 </p>
               )}
@@ -472,7 +472,7 @@ export function UploadBoothForm({
             <div>
               <label
                 htmlFor="booth-poster-file"
-                className="block text-sm font-medium text-slate-200"
+                className="block text-sm font-medium text-ink-soft"
               >
                 File Poster (WebP / PNG / JPG, maks 3 MB) *
               </label>
@@ -482,7 +482,7 @@ export function UploadBoothForm({
                 type="file"
                 accept="image/webp,image/png,image/jpeg"
                 onChange={handlePosterChange}
-                className="mt-1.5 block w-full text-sm text-slate-300 file:mr-4 file:rounded-lg file:border-0 file:bg-cyan-500/15 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-cyan-300 hover:file:bg-cyan-500/25"
+                className="mt-1.5 block w-full text-sm text-ink-soft file:mr-4 file:rounded-lg file:border-0 file:bg-ink file:px-4 file:py-2 file:text-xs file:font-semibold file:text-ink hover:file:bg-ink"
               />
               {posterError && (
                 <p role="alert" className="mt-1 text-xs text-rose-400">
@@ -504,7 +504,7 @@ export function UploadBoothForm({
           {submitStatus && (
             <div
               role="status"
-              className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 p-3 text-xs text-cyan-200"
+              className="rounded-lg border border-ink bg-ink p-3 text-xs text-ink"
             >
               {submitStatus}
             </div>
@@ -514,18 +514,18 @@ export function UploadBoothForm({
           <button
             type="submit"
             disabled
-            className="w-full rounded-lg bg-cyan-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-lg bg-ink px-5 py-2.5 text-sm font-semibold text-canvas transition hover:bg-ink-soft disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? 'Mengunggah...' : 'Simpan Karya'}
           </button>
         </form>
 
         {/* Live Local 3D & Poster Preview */}
-        <section className="flex flex-col gap-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+        <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-6">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-soft">
             Pratinjau Lokal Sebelum Upload
           </h2>
-          <div className="h-72 overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+          <div className="h-72 overflow-hidden rounded-xl border border-line bg-surface">
             {modelPreviewUrl ? (
               <DynamicInspect3DCanvas
                 modelUrl={modelPreviewUrl}
@@ -537,13 +537,13 @@ export function UploadBoothForm({
                 isPlaying={interactionType !== 'static' && defaultRpm > 0}
               />
             ) : (
-              <div className="flex h-full items-center justify-center p-6 text-center text-xs text-slate-500">
+              <div className="flex h-full items-center justify-center p-6 text-center text-xs text-ink-soft">
                 Pilih file .glb valid untuk melihat pratinjau normalisasi 0.9m³ secara langsung di browser.
               </div>
             )}
           </div>
 
-          <div className="flex h-44 items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950 p-2">
+          <div className="flex h-44 items-center justify-center overflow-hidden rounded-xl border border-line bg-surface p-2">
             {posterPreviewUrl ? (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img
@@ -552,7 +552,7 @@ export function UploadBoothForm({
                 className="max-h-full w-auto rounded object-contain"
               />
             ) : (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-ink-soft">
                 Pratinjau poster edukatif akan tampil di sini.
               </span>
             )}
@@ -566,7 +566,7 @@ export function UploadBoothForm({
           Status Karya ({booths.length})
         </h2>
         {booths.length === 0 ? (
-          <p className="rounded-xl border border-slate-800 bg-slate-900/40 p-6 text-sm text-slate-400">
+          <p className="rounded-xl border border-line bg-surface p-6 text-sm text-ink-soft">
             Belum ada karya.
           </p>
         ) : (
@@ -574,12 +574,12 @@ export function UploadBoothForm({
             {booths.map((booth) => (
               <article
                 key={booth.id}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4"
+                className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface p-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="font-semibold text-white">{booth.title}</h3>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-ink-soft">
                       {booth.category?.name ?? 'Umum'} • {booth.interaction_type}
                       {` • Slot #${booth.slot_index + 1}`}
                     </p>

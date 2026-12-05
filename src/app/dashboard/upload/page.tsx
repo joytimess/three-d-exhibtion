@@ -25,7 +25,7 @@ export default async function DashboardUploadPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100">
+    <main className="min-h-screen bg-canvas text-ink">
       <UploadBoothForm userId={user.id} initialBooths={myBooths} />
     </main>
   );
