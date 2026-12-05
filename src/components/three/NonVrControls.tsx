@@ -17,6 +17,8 @@ import {
   type RayHitInfo,
 } from '@/lib/three/navigation';
 import { findSeatAnchor } from '@/lib/three/sofa';
+import { SIT_TRANSITION_S } from '@/lib/three/seatFlow';
+import { type CameraTween, sampleCameraTween } from '@/lib/three/cameraTween';
 import { clampFrameDelta } from '@/lib/three/rpm';
 import {
   useExhibitionStore,
@@ -27,6 +29,8 @@ export interface ForcedCameraTarget {
   position: [number, number, number];
   yaw?: number;
   instant?: boolean;
+  /** Tween length for non-instant moves (default SIT_TRANSITION_S = 0.35 s). */
+  durationS?: number;
   token: number;
 }
 
@@ -90,6 +94,7 @@ export function NonVrControls({
   const yawRef = useRef(0);
   const pitchRef = useRef(0);
   const hasTargetRef = useRef(false);
+  const tweenRef = useRef<CameraTween | null>(null);
   const wasMovingRef = useRef(false);
   const lastForcedTokenRef = useRef<number | null>(null);
   const draggingRef = useRef(false);
@@ -127,6 +132,7 @@ export function NonVrControls({
     }
     lastForcedTokenRef.current = forcedTarget.token;
     if (forcedTarget.instant) {
+      tweenRef.current = null;
       camera.position.set(
         forcedTarget.position[0],
         forcedTarget.position[1],
@@ -152,17 +158,26 @@ export function NonVrControls({
       return;
     }
 
-    scratch.targetPos.set(
-      forcedTarget.position[0],
-      forcedTarget.position[1],
-      forcedTarget.position[2]
-    );
-    hasTargetRef.current = true;
-    if (
-      typeof forcedTarget.yaw === 'number' &&
-      Number.isFinite(forcedTarget.yaw)
-    ) {
-      yawRef.current = forcedTarget.yaw;
+    // Timed tween (0.35 s by default). Yaw turns the short way; the walk-to-click
+    // lerp is cancelled so the two paths never fight over the camera position.
+    const toYaw =
+      typeof forcedTarget.yaw === 'number' && Number.isFinite(forcedTarget.yaw)
+        ? forcedTarget.yaw
+        : null;
+    hasTargetRef.current = false;
+    tweenRef.current = {
+      fromPos: camera.position.clone(),
+      toPos: new THREE.Vector3(
+        forcedTarget.position[0],
+        forcedTarget.position[1],
+        forcedTarget.position[2]
+      ),
+      fromYaw: yawRef.current,
+      toYaw,
+      elapsed: 0,
+      duration: forcedTarget.durationS ?? SIT_TRANSITION_S,
+    };
+    if (toYaw !== null) {
       pitchRef.current = 0;
     }
   }, [forcedTarget, camera, scratch]);
@@ -173,6 +188,7 @@ export function NonVrControls({
     prevModalRef.current = activeModal;
 
     if (wasInspecting && activeModal === 'none' && cameraReturnPose) {
+      tweenRef.current = null;
       camera.position.set(
         cameraReturnPose.position[0],
         cameraReturnPose.position[1],
@@ -302,10 +318,23 @@ export function NonVrControls({
 
     const dt = clampFrameDelta(rawDelta);
 
+    // Advance the timed tween before the quaternion is written, so yaw is not a frame late.
+    const tween = tweenRef.current;
+    if (tween) {
+      tween.elapsed += dt;
+      const sample = sampleCameraTween(tween, camera.position);
+      if (sample.yaw !== null) {
+        yawRef.current = sample.yaw;
+      }
+      if (sample.done) {
+        tweenRef.current = null;
+      }
+    }
+
     scratch.euler.set(pitchRef.current, yawRef.current, 0, 'YXZ');
     camera.quaternion.setFromEuler(scratch.euler);
 
-    if (hasTargetRef.current) {
+    if (!tween && hasTargetRef.current) {
       const alpha = 1 - Math.exp(-MOVE_DAMPING * dt);
       camera.position.lerp(scratch.targetPos, alpha);
       if (camera.position.distanceToSquared(scratch.targetPos) < ARRIVAL_EPSILON_SQ) {
